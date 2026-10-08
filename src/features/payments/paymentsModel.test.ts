@@ -35,7 +35,7 @@ function pay(over: Partial<Payment> = {}): Payment {
 }
 
 describe('groupPendingByPassenger', () => {
-  it('regroupe les PENDING par passager avec total (exemple §29 : 14,00 €)', () => {
+  it('regroupe les PENDING par passager avec total (exemple §29 : 14.00 CHF)', () => {
     const amounts = [240, 320, 210, 280, 350];
     const paul = amounts.map((a, i) => pay({ amountCents: a, rideDate: new Date(Date.UTC(2026, 9, 12 - i)) }));
     const groups = groupPendingByPassenger(paul);

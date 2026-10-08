@@ -8,7 +8,7 @@ export function safePositive(value: number | null | undefined): number {
 
 /**
  * Coût carburant (§14) : `distance_km × consommation_L/100km / 100 × prix_au_litre`.
- * Ex. 32 km × 6,5 L/100 × 200 c/L = 416 c (4,16 €).
+ * Ex. 32 km × 6,5 L/100 × 200 c/L = 416 c (4,16 CHF).
  *
  * @returns centimes, arrondis au centime (demi vers le haut). 0 si une entrée est manquante,
  *          négative ou non finie.
@@ -48,7 +48,7 @@ export function computeWorkingDays(s: WorkingDaysSettings): number {
 
 /**
  * Coût parking journalier (§13) : `parking annuel / jours travaillés`.
- * Ex. 120 000 c / 228 = 526 c (5,26 €/jour).
+ * Ex. 120 000 c / 228 = 526 c (5,26 CHF/jour).
  *
  * @returns centimes arrondis au centime ; 0 si parking manquant ou jours travaillés ≤ 0
  *          (pas de division par zéro).
@@ -71,7 +71,7 @@ export interface TripCostInput {
 /**
  * Coût total du trajet (§17) : `carburant + parking journalier + péage`,
  * chaque poste optionnel pouvant être désactivé par l'admin.
- * Ex. 416 + 526 + 250 = 1192 c (11,92 €).
+ * Ex. 416 + 526 + 250 = 1192 c (11,92 CHF).
  */
 export function calculateTripCost(input: TripCostInput): number {
   const fuel = safePositive(input.fuelCostCents);

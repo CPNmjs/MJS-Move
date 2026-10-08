@@ -99,12 +99,12 @@ Prérequis : `firebase-admin` (devDependency, installé par `npm ci`).
    $env:FIRESTORE_EMULATOR_HOST = "127.0.0.1:8080"; $env:FIREBASE_AUTH_EMULATOR_HOST = "127.0.0.1:9099"
    # et utiliser --project demo-mjs-move
    ```
-3. Initialiser les paramètres globaux `appSettings/global` (prix carburant 2,00 €/L, 52 semaines, 5 j/sem., 6 sem. de congés, 2 jours fériés supplémentaires → 228 jours, arrondi au centime, parking et péage inclus) avec l'adresse MJS :
+3. Initialiser les paramètres globaux `appSettings/global` (devise **CHF** ; prix carburant 2.00 CHF/L, 52 semaines, 5 j/sem., 6 sem. de congés, 2 jours fériés supplémentaires → 228 jours, **arrondi aux 5 centimes** (`FIVE_CENTS`, usage suisse), parking et péage inclus) avec l'adresse MJS, destination par défaut des trajets : **Chemin du Pré-Fleuri 11, 1228 Plan-les-Ouates** (Genève). swisstopo ne référence pas le n° 11 et l'option `--mjs-address` ne géocode que via l'IGN (France) : passer les **coordonnées** :
    ```powershell
-   # Adresse géocodée via l'IGN (vérifier le résultat affiché ; --dry-run pour simuler)
-   node scripts/seed-settings.mjs --project mjs-move-prod --mjs-address "<adresse postale MJS>"
-   # ou coordonnées explicites (utile si l'adresse est hors de France)
-   node scripts/seed-settings.mjs --project mjs-move-prod --mjs-label "MJS, <adresse>" --mjs-city "<ville>" --mjs-postcode "<CP>" --mjs-lat 46.2 --mjs-lng 6.1
+   # Site MJS de Plan-les-Ouates (recommandé ; --dry-run pour simuler)
+   node scripts/seed-settings.mjs --project mjs-move-prod --mjs-label "Chemin du Pré-Fleuri 11, 1228 Plan-les-Ouates" --mjs-city "Plan-les-Ouates" --mjs-postcode "1228" --mjs-lat 46.16647 --mjs-lng 6.10758
+   # Variante : adresse française géocodée via l'IGN (vérifier le résultat affiché)
+   node scripts/seed-settings.mjs --project mjs-move-prod --mjs-address "<adresse postale en France>"
    ```
    Options : `--force` (écrase un document existant), `--dry-run` (affiche sans écrire).
 4. S'inscrire normalement dans l'application avec son e-mail professionnel. Comme tout nouveau compte, il est créé **inactif** et l'application affiche l'écran « compte en attente de validation ».

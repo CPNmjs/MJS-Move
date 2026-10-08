@@ -36,7 +36,7 @@ Owner : **ui-system**. Vitrine interactive : `npm run dev` puis `/design` (dev u
 |---|---|
 | `Button` / `ButtonLink` | `variant` primary·dark·secondary·ghost·danger, `size` sm·md·lg, `leftIcon`/`rightIcon`, `loading`, `fullWidth`. `ButtonLink to="/offer"` pour naviguer. Haptique auto (primary/danger). |
 | `IconButton` | `icon`, `label` (obligatoire), `variant` ghost·secondary·primary·danger. |
-| `Icon` | `name` (voir `ICON_NAMES` : home, search, plus, wallet, user, users, car, map-pin, flag, clock, calendar, check, x, chevron(-right/left/up/down), settings, shield, logout, euro, route, arrow-right/left, info, alert, edit, trash, repeat, leaf, bell, mail, phone, lock, eye, eye-off, menu, more, filter, seat, chart, history, sparkle, external), `size`, `label?`. |
+| `Icon` | `name` (voir `ICON_NAMES` : home, search, plus, wallet, user, users, car, map-pin, flag, clock, calendar, check, x, chevron(-right/left/up/down), settings, shield, logout, coins, route, arrow-right/left, info, alert, edit, trash, repeat, leaf, bell, mail, phone, lock, eye, eye-off, menu, more, filter, seat, chart, history, sparkle, external), `size`, `label?`. |
 | `Card` / `Section` / `cardClasses()` | `padding`, `interactive`, `tone` surface·sunken·ink. `Section title action`. |
 | `RideCard` | `ride`, `distanceKm?`, `estimatedShareCents?`, `bookingStatus?`, `perspective` passenger·driver, `to` ou `onClick`, `footer?` (seulement sans to/onClick). |
 | `PaymentCard` | `payment`, `perspective` driver·passenger, `selectable`/`selected`/`onSelectedChange` (validation groupée), `actions`. |

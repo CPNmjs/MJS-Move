@@ -35,11 +35,11 @@ describe('calculatePassengerCoefficient (§20)', () => {
 });
 
 describe('calculatePassengerShare (§19)', () => {
-  it('12 € / 3 passagers = 4 €', () => {
+  it('12 CHF / 3 passagers = 4 CHF', () => {
     expect(calculatePassengerShare(1200, 3, 1, 'CENT')).toBe(400);
   });
 
-  it('× coefficient 0,5 = 2 €', () => {
+  it('× coefficient 0,5 = 2 CHF', () => {
     expect(calculatePassengerShare(1200, 3, 0.5, 'CENT')).toBe(200);
   });
 
@@ -69,6 +69,13 @@ describe('calculatePassengerShare (§19)', () => {
     expect(calculatePassengerShare(1192, 3, 0.6, 'CENT')).toBe(238);
     expect(calculatePassengerShare(1192, 3, 0.6, 'TEN_CENTS')).toBe(240);
     expect(calculatePassengerShare(1192, 3, 0.6, 'FIFTY_CENTS')).toBe(250);
+  });
+
+  it('FIVE_CENTS : arrondi suisse aux 5 centimes', () => {
+    expect(calculatePassengerShare(1192, 1, 1, 'FIVE_CENTS')).toBe(1190);
+    expect(calculatePassengerShare(1192, 2, 1, 'FIVE_CENTS')).toBe(595); // 596 → 595
+    expect(calculatePassengerShare(1192, 3, 1, 'FIVE_CENTS')).toBe(395); // 397.33 → 395
+    expect(calculatePassengerShare(1192, 3, 0.6, 'FIVE_CENTS')).toBe(240); // 238.4 → 240
   });
 
   it('coût nul → 0', () => {

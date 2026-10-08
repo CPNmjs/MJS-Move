@@ -8,7 +8,7 @@ export const PASSWORD_MIN_LENGTH = 8;
 export const NAME_MAX_LENGTH = 60;
 export const MAX_PASSENGERS = 8;
 export const MAX_CONSUMPTION = 30;
-/** Plafond de bon sens pour le parking annuel : 20 000 €. */
+/** Plafond de bon sens pour le parking annuel : 20 000 CHF. */
 export const MAX_ANNUAL_PARKING_CENTS = 2_000_000;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -101,7 +101,7 @@ export function validateVehicle(v: VehicleProfile): VehicleErrors {
     errors.maxPassengers = `Indiquez entre 1 et ${MAX_PASSENGERS} places passagers.`;
   }
   if (v.annualParkingCostCents !== null && (v.annualParkingCostCents < 0 || v.annualParkingCostCents > MAX_ANNUAL_PARKING_CENTS)) {
-    errors.annualParkingCostCents = 'Montant annuel invalide (entre 0 et 20 000 €).';
+    errors.annualParkingCostCents = 'Montant annuel invalide (entre 0 et 20 000 CHF).';
   }
   return errors;
 }

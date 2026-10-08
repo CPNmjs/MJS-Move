@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import type { RideSnapshot, RoundingRule } from '@/domain/types';
-import { formatMoney } from '@/domain/format';
+import { formatFuelPrice, formatMoney } from '@/domain/format';
 import { cn } from './cn';
 import { Icon } from './Icon';
 
@@ -32,6 +32,7 @@ const nf2 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 
 const ROUNDING_LABEL: Record<RoundingRule, string> = {
   CENT: 'au centime',
+  FIVE_CENTS: 'aux 5 centimes',
   TEN_CENTS: 'aux 10 centimes',
   FIFTY_CENTS: 'aux 50 centimes',
 };
@@ -78,7 +79,7 @@ export function PriceSummary({
   const tollOn = includeToll ?? inferred.toll;
   const [open, setOpen] = useState(explanationOpen);
   const explId = useId();
-  const fuelEuros = (s.fuelPriceUsedCents / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+  const fuelPrice = formatFuelPrice(s.fuelPriceUsedCents);
   const baseCents = passengers && passengers > 0 ? Math.round(s.calculatedTripCostCents / passengers) : null;
 
   return (
@@ -94,7 +95,7 @@ export function PriceSummary({
       <dl className="mt-2 divide-y divide-line">
         <Row
           label="Carburant"
-          detail={`${nf1.format(s.roadDistanceKm)} km × ${nf1.format(s.consumptionUsed)} L/100 km × ${fuelEuros} €/L`}
+          detail={`${nf1.format(s.roadDistanceKm)} km × ${nf1.format(s.consumptionUsed)} L/100 km × ${fuelPrice}`}
           value={formatMoney(s.fuelCostCents)}
         />
         <Row

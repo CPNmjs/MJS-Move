@@ -17,7 +17,7 @@ const defaultDays: WorkingDaysSettings = {
 };
 
 describe('calculateFuelCost (§14)', () => {
-  it('32 km × 6,5 L/100 × 2 €/L = 4,16 €', () => {
+  it('32 km × 6,5 L/100 × 2 CHF/L = 4,16 CHF', () => {
     expect(calculateFuelCost(32, 6.5, 200)).toBe(416);
   });
 
@@ -69,7 +69,7 @@ describe('computeWorkingDays (§12)', () => {
 });
 
 describe('calculateParkingDailyCost (§13)', () => {
-  it('1200 € / 228 = 5,26 €/jour', () => {
+  it('1200 CHF / 228 = 5,26 CHF/jour', () => {
     expect(calculateParkingDailyCost(120_000, 228)).toBe(526);
   });
 
@@ -92,7 +92,7 @@ describe('calculateParkingDailyCost (§13)', () => {
 describe('calculateTripCost (§17)', () => {
   const base = { fuelCostCents: 416, parkingDailyCostCents: 526, tollCents: 250, includeParking: true, includeToll: true };
 
-  it('4,16 + 5,26 + 2,50 = 11,92 €', () => {
+  it('4,16 + 5,26 + 2,50 = 11,92 CHF', () => {
     expect(calculateTripCost(base)).toBe(1192);
   });
 

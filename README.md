@@ -12,7 +12,8 @@ Mettre en relation les ~200 collaborateurs MJS pour partager leurs trajets domic
 - les conducteurs publient leurs trajets (uniques ou récurrents) ;
 - les passagers trouvent les trajets proches de leur domicile et demandent une place ;
 - le conducteur accepte ou refuse les demandes (gestion de la dernière place sans surréservation) ;
-- le coût réel du trajet (carburant + parking + péage) est calculé automatiquement et réparti entre passagers selon leur distance relative ;
+- le coût réel du trajet (carburant + parking + péage) est calculé automatiquement **en francs suisses (CHF)** et réparti entre passagers selon leur distance relative (arrondi par défaut aux 5 centimes) ;
+- la destination par défaut est le site MJS : **Chemin du Pré-Fleuri 11, 1228 Plan-les-Ouates** (Genève) ;
 - les sommes dues / reçues sont **suivies** (aucun paiement bancaire dans l'application) ;
 - les inscriptions sont **validées par un administrateur** avant tout accès aux données ;
 - un espace administrateur gère les utilisateurs (dont les comptes en attente), les paramètres globaux (prix du carburant, jours travaillés, adresse MJS, arrondis) et les trajets.
@@ -125,7 +126,9 @@ Secrets/variables GitHub, environnements et retour arrière : [docs/DEPLOIEMENT.
 Tout nouveau compte est créé **inactif** et doit être validé par un ADMIN (*Administration › Comptes en attente*). Le tout premier compte ne peut donc être validé par personne : on le **bootstrape** par script, avec `$env:GOOGLE_APPLICATION_CREDENTIALS` pointant vers une clé de compte de service **stockée hors du dépôt** :
 
 ```powershell
-node scripts/seed-settings.mjs --project mjs-move-prod --mjs-address "<adresse postale MJS>"   # appSettings/global
+# appSettings/global — site MJS (Chemin du Pré-Fleuri 11, 1228 Plan-les-Ouates) en coordonnées,
+# car swisstopo ne référence pas le n° 11 ; devise CHF, arrondi par défaut aux 5 centimes
+node scripts/seed-settings.mjs --project mjs-move-prod --mjs-label "Chemin du Pré-Fleuri 11, 1228 Plan-les-Ouates" --mjs-city "Plan-les-Ouates" --mjs-postcode "1228" --mjs-lat 46.16647 --mjs-lng 6.10758
 # ... s'inscrire dans l'application (écran « en attente de validation »), puis :
 node scripts/promote-admin.mjs --project mjs-move-prod --email prenom.nom@mjsuisse.ch    # role=ADMIN + active=true
 ```

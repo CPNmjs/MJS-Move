@@ -4,7 +4,7 @@
  * `@/domain/pricing` (via adminModel). Les trajets déjà publiés gardent leur snapshot figé.
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { formatDate, formatMoney } from '@/domain/format';
+import { formatDate, formatFuelPrice, formatMoney } from '@/domain/format';
 import { geoService, settingsService, type AppSettings, type RoundingRule } from '@/services';
 import {
   AddressInput,
@@ -27,6 +27,7 @@ import {
   previewExample,
   previewWorkingDays,
   ROUNDING_LABEL,
+  ROUNDING_RULES,
   settingsPatch,
   validateSettings,
   workingDaysFormula,
@@ -40,7 +41,10 @@ const MODE_OPTIONS = [
   { value: 'MANUAL', label: 'Manuel' },
 ] as const;
 
-const ROUNDING_OPTIONS = (['CENT', 'TEN_CENTS', 'FIFTY_CENTS'] as const).map((value) => ({ value, label: ROUNDING_LABEL[value] }));
+const ROUNDING_OPTIONS = ROUNDING_RULES.map((value) => ({ value, label: ROUNDING_LABEL[value] }));
+
+/** « À 0.05 CHF » → « à 0.05 CHF » (minuscule initiale seulement, la devise reste en capitales). */
+const lowerFirst = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
 
 export default function AdminSettingsPage() {
   const toast = useToast();
@@ -188,14 +192,14 @@ export default function AdminSettingsPage() {
             <AdminSettingField
               title="Prix de référence du carburant"
               description="Prix au litre utilisé pour le coût carburant de chaque trajet."
-              currentValue={`${formatMoney(saved.fuelPricePerLiterCents)}/L`}
+              currentValue={formatFuelPrice(saved.fuelPricePerLiterCents)}
               modified={mod('fuelPricePerLiterCents')}
             >
               <NumberField
                 label="Prix du carburant"
                 hideLabel
                 decimals={2}
-                unit="€/L"
+                unit="CHF/L"
                 min={0.01}
                 max={10}
                 value={draft.fuelPricePerLiterCents === null ? null : draft.fuelPricePerLiterCents / 100}
@@ -321,7 +325,7 @@ export default function AdminSettingsPage() {
                 <PreviewRow key={s.passengers} label={`${s.passengers} passager${s.passengers > 1 ? 's' : ''}`} value={formatMoney(s.cents)} />
               ))}
             </dl>
-            <p className="mt-3 text-xs text-muted">Coefficient de distance 1, arrondi « {ROUNDING_LABEL[draft.rounding].toLowerCase()} ».</p>
+            <p className="mt-3 text-xs text-muted">Coefficient de distance 1, arrondi « {lowerFirst(ROUNDING_LABEL[draft.rounding])} ».</p>
           </Card>
 
           <Card>

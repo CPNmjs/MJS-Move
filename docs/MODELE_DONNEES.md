@@ -4,7 +4,7 @@ Source de vérité des types : `src/domain/types.ts`. Noms de collections : `COL
 
 ## Conventions
 
-- **Montants** en centimes entiers (`*Cents`) ; affichage `fr-FR` en € (`formatMoney`).
+- **Montants** en centimes entiers (`*Cents`) ; en **francs suisses (CHF)** ; affichage Intl `fr-CH` (`formatMoney` → « 4.16 CHF », apostrophe des milliers « 1'234.56 CHF »).
 - **Distances** en km (décimal).
 - **Dates** : `Timestamp` Firestore en stockage ; les services exposent des `Date`. Horodatages d'écriture via `serverTimestamp()` (les rules exigent `== request.time`).
 - **`id`** des types = identifiant du document (non stocké dans le document).
@@ -76,7 +76,7 @@ Lecture document par document (`get`) uniquement pour les utilisateurs non-admin
 | `departure` | `{ label, city, location }` | `location` **arrondie à 3 décimales** (~100 m, vérifié par les rules). Si le départ est à moins de 200 m du domicile, `label` = commune seulement |
 | `destination` | `{ label, city, location, isMjs }` | `isMjs` = destination MJS |
 | `departureAt` | Timestamp | |
-| `dayKey` | string `YYYY-MM-DD` | jour en `Europe/Paris` |
+| `dayKey` | string `YYYY-MM-DD` | jour en `Europe/Zurich` |
 | `seatsTotal` | int 1–8 | ≤ `vehicle.maxPassengers` si renseigné |
 | `seatsTaken` | int | nb de passagers CONFIRMED, maintenu **en transaction** ; rules : `seatsTaken <= seatsTotal` |
 | `pendingCount` | int | nb de demandes PENDING (badge conducteur) |
@@ -131,7 +131,7 @@ Créé uniquement dans la transaction de clôture (booking CONFIRMED, trajet pas
 
 ## `appSettings/global` — paramètres (`AppSettings`)
 
-`mjsAddress`, `fuelPricePerLiterCents` (initial 200), `weeksPerYear` (52), `daysPerWeek` (5), `vacationWeeks` (6), `extraDaysOff` (2), `workingDaysMode` (`COMPUTED` | `MANUAL`), `workingDaysManual` (228), `rounding` (`CENT` | `TEN_CENTS` | `FIFTY_CENTS`), `includeParking`, `includeToll`, `updatedAt`, `updatedBy`.
+`mjsAddress` (initiale : Chemin du Pré-Fleuri 11, 1228 Plan-les-Ouates — lat 46.16647, lng 6.10758), `fuelPricePerLiterCents` (initial 200 = 2.00 CHF/L), `weeksPerYear` (52), `daysPerWeek` (5), `vacationWeeks` (6), `extraDaysOff` (2), `workingDaysMode` (`COMPUTED` | `MANUAL`), `workingDaysManual` (228), `rounding` (`CENT` | `FIVE_CENTS` | `TEN_CENTS` | `FIFTY_CENTS` ; initial `FIVE_CENTS` = 0.05 CHF, usage suisse), `includeParking`, `includeToll`, `updatedAt`, `updatedBy`.
 
 Valeurs initiales écrites **uniquement** par `scripts/seed-settings.mjs` ; ensuite modifiables dans *Administration → Paramètres* (bornes vérifiées par les rules). Une modification n'affecte que les trajets publiés ensuite (snapshot).
 

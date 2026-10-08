@@ -58,12 +58,13 @@ export interface UserPrivate {
   createdAt: Date;
 }
 
-export type RoundingRule = 'CENT' | 'TEN_CENTS' | 'FIFTY_CENTS';
+/** Règle d'arrondi des parts passager (montants en CHF) : 0,01 / 0,05 / 0,10 / 0,50 CHF. */
+export type RoundingRule = 'CENT' | 'FIVE_CENTS' | 'TEN_CENTS' | 'FIFTY_CENTS';
 
 /** Document unique `appSettings/global`. Seul un ADMIN écrit. */
 export interface AppSettings {
   mjsAddress: Address;
-  fuelPricePerLiterCents: number; // 200 = 2,00 €/L
+  fuelPricePerLiterCents: number; // 200 = 2,00 CHF/L
   weeksPerYear: number; // 52
   daysPerWeek: number; // 5
   vacationWeeks: number; // 6
@@ -107,7 +108,7 @@ export interface Ride {
   departure: { label: string; city: string; location: GeoPoint }; // location arrondie
   destination: { label: string; city: string; location: GeoPoint; isMjs: boolean };
   departureAt: Date;
-  dayKey: string; // 'YYYY-MM-DD' (Europe/Paris) pour requêtes par jour
+  dayKey: string; // 'YYYY-MM-DD' (Europe/Zurich) pour requêtes par jour
   seatsTotal: number;
   seatsTaken: number; // nb de passagers CONFIRMED — maintenu en transaction
   pendingCount: number;

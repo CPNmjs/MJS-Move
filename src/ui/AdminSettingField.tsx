@@ -9,7 +9,7 @@ export interface AdminSettingFieldProps {
   description?: ReactNode;
   /** Contrôle de saisie (NumberField hideLabel, MoneyField, Toggle, Select, SegmentedControl…). */
   children: ReactNode;
-  /** Valeur actuellement enregistrée, affichée en rappel (ex. « 2,00 €/L »). */
+  /** Valeur actuellement enregistrée, affichée en rappel (ex. « 2.00 CHF/L »). */
   currentValue?: ReactNode;
   /** Indique une modification non enregistrée. */
   modified?: boolean;

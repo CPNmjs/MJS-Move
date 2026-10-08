@@ -135,7 +135,7 @@ service cloud.firestore {
         && s.fuelCostCents is number && s.fuelCostCents >= 0
         && s.parkingDailyCostCents is number && s.parkingDailyCostCents >= 0
         && s.calculatedTripCostCents == s.fuelCostCents + s.parkingDailyCostCents + s.tollUsedCents
-        && s.rounding in ['CENT', 'TEN_CENTS', 'FIFTY_CENTS']
+        && s.rounding in ['CENT', 'FIVE_CENTS', 'TEN_CENTS', 'FIFTY_CENTS']
         && s.distanceSource in ['ROUTING', 'ESTIMATED'];
     }
 
@@ -374,7 +374,7 @@ service cloud.firestore {
         && d.extraDaysOff is number && d.extraDaysOff >= 0 && d.extraDaysOff <= 366
         && d.workingDaysMode in ['COMPUTED', 'MANUAL']
         && d.workingDaysManual is number && d.workingDaysManual >= 1 && d.workingDaysManual <= 366
-        && d.rounding in ['CENT', 'TEN_CENTS', 'FIFTY_CENTS']
+        && d.rounding in ['CENT', 'FIVE_CENTS', 'TEN_CENTS', 'FIFTY_CENTS']
         && d.includeParking is bool && d.includeToll is bool;
     }
 

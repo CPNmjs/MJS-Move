@@ -10,6 +10,19 @@ describe('applyMoneyRounding (§21)', () => {
     expect(applyMoneyRounding(333.3333, 'CENT')).toBe(333);
   });
 
+  it('FIVE_CENTS (0,05 CHF, demi vers le haut)', () => {
+    expect(applyMoneyRounding(416, 'FIVE_CENTS')).toBe(415);
+    expect(applyMoneyRounding(417, 'FIVE_CENTS')).toBe(415);
+    expect(applyMoneyRounding(417.4, 'FIVE_CENTS')).toBe(415);
+    expect(applyMoneyRounding(417.5, 'FIVE_CENTS')).toBe(420);
+    expect(applyMoneyRounding(418, 'FIVE_CENTS')).toBe(420);
+    expect(applyMoneyRounding(1192, 'FIVE_CENTS')).toBe(1190);
+    expect(applyMoneyRounding(1193, 'FIVE_CENTS')).toBe(1195);
+    expect(applyMoneyRounding(400, 'FIVE_CENTS')).toBe(400);
+    expect(applyMoneyRounding(2.4, 'FIVE_CENTS')).toBe(0);
+    expect(applyMoneyRounding(2.5, 'FIVE_CENTS')).toBe(5);
+  });
+
   it('TEN_CENTS', () => {
     expect(applyMoneyRounding(414, 'TEN_CENTS')).toBe(410);
     expect(applyMoneyRounding(415, 'TEN_CENTS')).toBe(420);
@@ -35,6 +48,7 @@ describe('applyMoneyRounding (§21)', () => {
   it('résultat toujours entier et multiple du pas', () => {
     for (let c = 0; c < 2000; c += 7.3) {
       expect(Number.isInteger(applyMoneyRounding(c, 'CENT'))).toBe(true);
+      expect(applyMoneyRounding(c, 'FIVE_CENTS') % 5).toBe(0);
       expect(applyMoneyRounding(c, 'TEN_CENTS') % 10).toBe(0);
       expect(applyMoneyRounding(c, 'FIFTY_CENTS') % 50).toBe(0);
     }

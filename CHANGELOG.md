@@ -11,6 +11,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Procédure de sauvegarde manuelle (Spark) et option Blaze documentées.
 
 ### Modifié
+- Devise CHF, arrondi 5 centimes : montants affichés en francs suisses (`formatMoney` → « 4.16 CHF », rendu Intl `fr-CH`), nouvelle règle d'arrondi `FIVE_CENTS` (0.05 CHF, demi vers le haut) proposée dans *Administration › Paramètres* et acceptée par les Security Rules ; arrondi par défaut du seed = `FIVE_CENTS` ; fuseau applicatif `Europe/Zurich` (mêmes règles horaires que Paris) ; icône `euro` remplacée par `coins`. Adresse MJS par défaut : Chemin du Pré-Fleuri 11, 1228 Plan-les-Ouates (seed en coordonnées).
 - `npm run test:rules` lance les émulateurs Firestore **et** Auth (le test d'intégration des services est désormais exécuté en CI).
 - Projets Firebase réels : `mjs-move-dev` et `mjs-move-prod` (Firestore `europe-west6`).
 

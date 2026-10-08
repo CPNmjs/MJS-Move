@@ -65,7 +65,7 @@ flowchart LR
 |---|---|---|
 | `src/domain/types.ts` | Modèle de données partagé (contrat) | Source de vérité des types |
 | `src/domain/pricing/` | Formules métier : carburant, parking, coût trajet, coefficient, parts, arrondis, snapshot | Fonctions **pures**, testées, sans Firebase ni React |
-| `src/domain/geo/`, `recurrence/`, `format.ts` | Haversine, arrondi de position, dépliage des récurrences, formatage `fr-FR` / €, fuseau `Europe/Paris` | Pures |
+| `src/domain/geo/`, `recurrence/`, `format.ts` | Haversine, arrondi de position, dépliage des récurrences, formatage des montants en CHF (Intl `fr-CH`, « 4.16 CHF »), dates en français, fuseau `Europe/Zurich` | Pures |
 | `src/services/contracts.ts` | Interfaces des services consommés par l'UI + `AppError` | Contrat |
 | `src/services/*` | Implémentation Firebase / API géo, réexportée par `src/services/index.ts` | **Seul** code qui importe `firebase/*` |
 | `src/lib/firebase.ts` | Initialisation du SDK depuis `import.meta.env.VITE_FIREBASE_*`, connexion aux émulateurs si `VITE_USE_EMULATORS=true` | — |

@@ -68,7 +68,7 @@ L'inscription est ouverte côté Auth, mais **tout nouveau compte est créé ina
 Rien à créer manuellement : le premier `firebase deploy --only hosting` (ou le workflow GitHub) initialise le site `<projectId>.web.app`. Domaine personnalisé (ex. `move.mjsuisse.ch`) : *Hosting* → *Ajouter un domaine personnalisé* → enregistrements DNS TXT/A chez le registrar ; certificat HTTPS automatique et gratuit.
 
 ### 2.5 Données initiales
-1. Créer `appSettings/global` : `node scripts/seed-settings.mjs --project <id> --mjs-address "<adresse MJS>"` (voir [INSTALLATION.md](./INSTALLATION.md#6-premier-administrateur)).
+1. Créer `appSettings/global` : `node scripts/seed-settings.mjs --project <id> --mjs-label "Chemin du Pré-Fleuri 11, 1228 Plan-les-Ouates" --mjs-city "Plan-les-Ouates" --mjs-postcode "1228" --mjs-lat 46.16647 --mjs-lng 6.10758` (site MJS en coordonnées, car swisstopo ne référence pas le n° 11 ; paramètres en CHF, arrondi par défaut `FIVE_CENTS`) (voir [INSTALLATION.md](./INSTALLATION.md#6-premier-administrateur)).
 2. Créer son compte dans l'application, puis promouvoir le premier ADMIN : `node scripts/promote-admin.mjs --project <id> --email <email>`.
 
 ### 2.6 App Check (optionnel)

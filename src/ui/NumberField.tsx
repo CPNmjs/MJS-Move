@@ -17,7 +17,7 @@ export interface NumberFieldProps {
   step?: number;
   /** Nombre de décimales autorisées (défaut 0 = entier). La virgule est acceptée. */
   decimals?: number;
-  /** Unité affichée à droite (« € », « L/100 km », « jours »). */
+  /** Unité affichée à droite (« CHF », « L/100 km », « jours »). */
   unit?: string;
   /** Affiche des boutons − / + (stepper tactile). */
   stepper?: boolean;
@@ -142,7 +142,7 @@ export interface MoneyFieldProps extends Omit<NumberFieldProps, 'value' | 'onCha
 }
 
 /**
- * Saisie d'un montant en euros, stocké en centimes entiers.
+ * Saisie d'un montant en francs suisses (CHF), stocké en centimes entiers (virgule ou point acceptés).
  * @example <MoneyField label="Péage" valueCents={toll} onChangeCents={setToll} minCents={0} />
  */
 export function MoneyField({ valueCents, onChangeCents, minCents, maxCents, ...rest }: MoneyFieldProps) {
@@ -150,7 +150,7 @@ export function MoneyField({ valueCents, onChangeCents, minCents, maxCents, ...r
     <NumberField
       {...rest}
       decimals={2}
-      unit="€"
+      unit="CHF"
       step={0.5}
       min={minCents !== undefined ? minCents / 100 : undefined}
       max={maxCents !== undefined ? maxCents / 100 : undefined}

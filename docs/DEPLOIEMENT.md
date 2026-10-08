@@ -85,7 +85,7 @@ Puis *Clés* → *Ajouter une clé* → JSON → coller le contenu dans le secre
    npm run test:rules
    npx firebase deploy --only firestore:rules,firestore:indexes --project prod
    ```
-4. Initialiser `appSettings/global` : `node scripts/seed-settings.mjs --project mjs-move-prod --mjs-address "<adresse MJS>"` (voir [INSTALLATION.md](./INSTALLATION.md#6-premier-administrateur)).
+4. Initialiser `appSettings/global` : `node scripts/seed-settings.mjs --project mjs-move-prod --mjs-label "Chemin du Pré-Fleuri 11, 1228 Plan-les-Ouates" --mjs-city "Plan-les-Ouates" --mjs-postcode "1228" --mjs-lat 46.16647 --mjs-lng 6.10758` (coordonnées : swisstopo ne référence pas le n° 11 ; devise CHF, arrondi par défaut aux 5 centimes) (voir [INSTALLATION.md](./INSTALLATION.md#6-premier-administrateur)).
 5. Secrets / variables GitHub configurés (§2).
 6. Push (ou merge de PR) sur `main` → onglet *Actions* → workflow **Deploy** vert → URL `https://<projet>.web.app`.
 7. Se créer un compte dans l'application (il reste **en attente de validation**), puis le bootstraper comme premier ADMIN : `node scripts/promote-admin.mjs --project mjs-move-prod --email <email>` (passe `role=ADMIN` et `active=true`).
@@ -171,7 +171,7 @@ Restauration en prod (incident) : script d'import inverse (firebase-admin, écri
 
 ### Option B — Passage au plan Blaze (export géré)
 
-Si les données deviennent critiques : passer `mjs-move-prod` en **Blaze** (le quota gratuit reste inclus ; poser une **alerte budgétaire** à quelques euros dans Google Cloud Billing). On obtient alors :
+Si les données deviennent critiques : passer `mjs-move-prod` en **Blaze** (le quota gratuit reste inclus ; poser une **alerte budgétaire** à quelques francs dans Google Cloud Billing). On obtient alors :
 - les **sauvegardes planifiées** Firestore (quotidiennes/hebdomadaires, rétention jusqu'à 14 semaines) : `gcloud firestore backups schedules create --database="(default)" --recurrence=weekly --day-of-week=SUN --retention=8w --project=mjs-move-prod` ;
 - l'export géré vers un bucket Cloud Storage en `europe-west6` : `gcloud firestore export gs://<bucket-backups> --project=mjs-move-prod` ;
 - la **PITR** (restauration à la minute sur 7 jours), optionnelle.

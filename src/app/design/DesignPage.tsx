@@ -122,7 +122,7 @@ export default function DesignPage() {
   const [seats, setSeats] = useState<number | null>(3);
   const [toll, setToll] = useState<number | null>(250);
   const [text, setText] = useState('');
-  const [sel, setSel] = useState<'CENT' | 'TEN_CENTS' | 'FIFTY_CENTS' | ''>('CENT');
+  const [sel, setSel] = useState<'CENT' | 'FIVE_CENTS' | 'TEN_CENTS' | 'FIFTY_CENTS' | ''>('CENT');
   const [tog, setTog] = useState(true);
   const [seg, setSeg] = useState<'upcoming' | 'past'>('upcoming');
   const [tab, setTab] = useState<'driver' | 'passenger'>('driver');
@@ -223,8 +223,8 @@ export default function DesignPage() {
 
         <Section title="Statistiques">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard label="À recevoir" value="23,40 €" hint="4 paiements en attente" icon="wallet" tone="brand" />
-            <StatCard label="Reçu ce mois" value="58,20 €" icon="check" tone="success" to="/design" />
+            <StatCard label="À recevoir" value="23.40 CHF" hint="4 paiements en attente" icon="wallet" tone="brand" />
+            <StatCard label="Reçu ce mois" value="58.20 CHF" icon="check" tone="success" to="/design" />
             <StatCard label="Demandes en attente" value="2" icon="bell" tone="warning" />
             <StatCard label="CO₂ évité" value="142 kg" icon="leaf" tone="gold" loading />
           </div>
@@ -270,8 +270,9 @@ export default function DesignPage() {
                 onChange={setSel}
                 options={[
                   { value: 'CENT', label: 'Au centime' },
-                  { value: 'TEN_CENTS', label: '0,10 €' },
-                  { value: 'FIFTY_CENTS', label: '0,50 €' },
+                  { value: 'FIVE_CENTS', label: '0.05 CHF' },
+                  { value: 'TEN_CENTS', label: '0.10 CHF' },
+                  { value: 'FIFTY_CENTS', label: '0.50 CHF' },
                 ]}
               />
               <Toggle label="Inclure le parking" description="Ajoute la part journalière de la place de parking." checked={tog} onChange={setTog} />
@@ -379,8 +380,8 @@ export default function DesignPage() {
 
         <Section title="AdminSettingField">
           <Card className="divide-y divide-line py-0">
-            <AdminSettingField title="Prix du carburant" description="Utilisé pour tous les nouveaux trajets. Les trajets déjà publiés gardent leur prix figé." currentValue="2,00 €/L" modified>
-              <NumberField label="Prix du carburant" hideLabel unit="€/L" decimals={2} value={2.05} onChange={() => undefined} />
+            <AdminSettingField title="Prix du carburant" description="Utilisé pour tous les nouveaux trajets. Les trajets déjà publiés gardent leur prix figé." currentValue="2.00 CHF/L" modified>
+              <NumberField label="Prix du carburant" hideLabel unit="CHF/L" decimals={2} value={2.05} onChange={() => undefined} />
             </AdminSettingField>
             <AdminSettingField title="Inclure le péage" description="Ajoute le péage saisi par le conducteur au coût du trajet.">
               <Toggle ariaLabel="Inclure le péage" checked={tog} onChange={setTog} />

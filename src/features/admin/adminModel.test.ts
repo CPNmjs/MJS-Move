@@ -43,9 +43,10 @@ describe('audit', () => {
     expect(Object.values(AUDIT_ACTION_LABEL).every((l) => l.length > 0)).toBe(true);
   });
   it('décrit les détails en FR', () => {
-    expect(nbsp(describeAuditDetails({ details: { amountCents: 416, active: false } }))).toBe('Montant : 4,16 € · Compte : désactivé');
-    expect(describeAuditDetails({ details: { role: 'ADMIN', rounding: 'TEN_CENTS' } })).toBe('Rôle : administrateur · Arrondi : À 0,10 €');
-    expect(nbsp(describeAuditDetails({ details: { fuelPricePerLiterCents: 185 } }))).toBe('Prix carburant : 1,85 €/L');
+    expect(nbsp(describeAuditDetails({ details: { amountCents: 416, active: false } }))).toBe('Montant : 4.16 CHF · Compte : désactivé');
+    expect(describeAuditDetails({ details: { role: 'ADMIN', rounding: 'TEN_CENTS' } })).toBe('Rôle : administrateur · Arrondi : À 0.10 CHF');
+    expect(describeAuditDetails({ details: { rounding: 'FIVE_CENTS' } })).toBe('Arrondi : À 0.05 CHF');
+    expect(nbsp(describeAuditDetails({ details: { fuelPricePerLiterCents: 185 } }))).toBe('Prix carburant : 1.85 CHF/L');
     expect(describeAuditDetails({ details: { mjsAddress: JSON.stringify({ label: 'Rue X' }) } })).toBe('Adresse MJS : Rue X');
     expect(describeAuditDetails({ details: { inconnu: 3 } })).toBe('inconnu : 3');
     expect(describeAuditDetails({ details: {} })).toBe('');
@@ -108,7 +109,7 @@ describe('paramètres tarifaires', () => {
     expect(workingDaysFormula({ ...d, workingDaysMode: 'MANUAL' })).toBe('52 × 5 − (6 × 5 + 2) = 228 jours');
   });
 
-  it('aperçu exemple 32 km, 6,5 L/100, parking 1 200 €, péage 2,50 €', () => {
+  it('aperçu exemple 32 km, 6,5 L/100, parking 1200 CHF, péage 2.50 CHF', () => {
     const p = previewExample(draftFromSettings(SETTINGS));
     expect(p.fuelCents).toBe(416);
     expect(p.parkingDailyCents).toBe(526);
@@ -127,6 +128,16 @@ describe('paramètres tarifaires', () => {
     expect(p.parkingDailyCents).toBe(0);
     expect(p.tripCostCents).toBe(666);
     expect(p.shares[2]?.cents).toBe(220);
+  });
+
+  it("l'aperçu applique l'arrondi aux 5 centimes (usage suisse)", () => {
+    const p = previewExample({ ...draftFromSettings(SETTINGS), rounding: 'FIVE_CENTS' });
+    expect(p.tripCostCents).toBe(1192);
+    expect(p.shares).toEqual([
+      { passengers: 1, cents: 1190 },
+      { passengers: 2, cents: 595 },
+      { passengers: 3, cents: 395 },
+    ]);
   });
 
   it('valide les bornes', () => {

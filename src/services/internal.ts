@@ -24,6 +24,7 @@ import type {
   PublicProfile,
   Ride,
   RideSnapshot,
+  RoundingRule,
   UserPrivate,
   VehicleProfile,
 } from '../domain/types';
@@ -208,9 +209,16 @@ export function toPublicProfile(snap: Snap): PublicProfile {
   };
 }
 
+const ROUNDING_RULES: readonly RoundingRule[] = ['CENT', 'FIVE_CENTS', 'TEN_CENTS', 'FIFTY_CENTS'];
+
+/** Règle d'arrondi lue en base ; valeur inconnue → 'CENT'. */
+function toRounding(v: unknown): RoundingRule {
+  return typeof v === 'string' && (ROUNDING_RULES as readonly string[]).includes(v) ? (v as RoundingRule) : 'CENT';
+}
+
 export function toSettings(snap: Snap): AppSettings {
   const d = snap.data() ?? {};
-  const rounding = d.rounding === 'TEN_CENTS' || d.rounding === 'FIFTY_CENTS' ? d.rounding : 'CENT';
+  const rounding = toRounding(d.rounding);
   return {
     mjsAddress: toAddress(d.mjsAddress),
     fuelPricePerLiterCents: num(d.fuelPricePerLiterCents),
@@ -230,7 +238,7 @@ export function toSettings(snap: Snap): AppSettings {
 
 function toSnapshot(v: unknown): RideSnapshot {
   const r = rec(v);
-  const rounding = r.rounding === 'TEN_CENTS' || r.rounding === 'FIFTY_CENTS' ? r.rounding : 'CENT';
+  const rounding = toRounding(r.rounding);
   return {
     fuelPriceUsedCents: num(r.fuelPriceUsedCents),
     workingDaysUsed: num(r.workingDaysUsed),

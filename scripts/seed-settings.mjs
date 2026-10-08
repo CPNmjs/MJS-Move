@@ -9,15 +9,19 @@
  *   - $env:GOOGLE_APPLICATION_CREDENTIALS = "C:\secrets\mjs-move-dev-sa.json"
  *
  * Usage :
- *   node scripts/seed-settings.mjs --project mjs-move-dev --mjs-address "<adresse postale MJS>"
- *   node scripts/seed-settings.mjs --project mjs-move-dev --mjs-label "MJS, ..." --mjs-city "..." \
- *        --mjs-postcode "..." --mjs-lat 46.2 --mjs-lng 6.1
+ *   Site MJS (Plan-les-Ouates, Genève) — RECOMMANDÉ, en coordonnées (swisstopo ne référence pas le n° 11) :
+ *   node scripts/seed-settings.mjs --project mjs-move-dev --mjs-label "Chemin du Pré-Fleuri 11, 1228 Plan-les-Ouates" \
+ *        --mjs-city "Plan-les-Ouates" --mjs-postcode "1228" --mjs-lat 46.16647 --mjs-lng 6.10758
+ *   Variante géocodée (adresses FRANCE uniquement, API IGN) :
+ *   node scripts/seed-settings.mjs --project mjs-move-dev --mjs-address "<adresse postale>"
  *   Options : --force (écrase un document existant), --dry-run (affiche sans écrire).
  *
  * Émulateur local : définir $env:FIRESTORE_EMULATOR_HOST = "127.0.0.1:8080" et --project demo-mjs-move
  * (aucune clé nécessaire).
  *
- * --mjs-address géocode l'adresse via l'API Géoplateforme IGN (premier résultat) ; vérifier le résultat affiché.
+ * --mjs-address géocode l'adresse via l'API Géoplateforme IGN (France uniquement, premier résultat) ; vérifier le
+ * résultat affiché. Pour une adresse suisse, utiliser --mjs-label/--mjs-lat/--mjs-lng.
+ * Devise : francs suisses (CHF), montants en centimes ; arrondi par défaut aux 5 centimes (FIVE_CENTS).
  * L'adresse MJS reste ensuite modifiable dans Administration > Paramètres.
  */
 import { applicationDefault, initializeApp } from 'firebase-admin/app';
@@ -77,14 +81,14 @@ async function main() {
   // Valeurs initiales §12 / §21 — uniquement ici.
   const settings = {
     mjsAddress,
-    fuelPricePerLiterCents: 200, // 2,00 €/L
+    fuelPricePerLiterCents: 200, // 2.00 CHF/L
     weeksPerYear: 52,
     daysPerWeek: 5,
     vacationWeeks: 6,
     extraDaysOff: 2,
     workingDaysMode: 'COMPUTED', // 52×5 − (6×5+2) = 228
     workingDaysManual: 228,
-    rounding: 'CENT',
+    rounding: 'FIVE_CENTS', // arrondi suisse aux 0.05 CHF
     includeParking: true,
     includeToll: true,
     updatedAt: FieldValue.serverTimestamp(),

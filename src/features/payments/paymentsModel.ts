@@ -83,7 +83,7 @@ export interface KeyFigure {
   cents: number;
   hint: string;
   tone: 'default' | 'brand' | 'success' | 'warning' | 'gold';
-  icon: 'clock' | 'check' | 'x' | 'euro' | 'wallet';
+  icon: 'clock' | 'check' | 'x' | 'coins' | 'wallet';
 }
 
 /**
@@ -97,7 +97,7 @@ export function keyFigures(perspective: PaymentPerspective, t: PaymentTotals): K
       { key: 'pending', label: 'À recevoir', cents: t.pendingCents, hint: 'Paiements en attente', tone: 'brand', icon: 'clock' },
       { key: 'received', label: 'Reçu', cents: t.receivedCents, hint: 'Marqué comme reçu', tone: 'success', icon: 'check' },
       { key: 'cancelled', label: 'Annulé', cents: t.cancelledCents, hint: 'Non dû', tone: 'default', icon: 'x' },
-      { key: 'total', label: 'Total', cents: t.totalCents, hint: 'À recevoir + reçu', tone: 'gold', icon: 'euro' },
+      { key: 'total', label: 'Total', cents: t.totalCents, hint: 'À recevoir + reçu', tone: 'gold', icon: 'coins' },
     ];
   }
   return [

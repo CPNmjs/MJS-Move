@@ -187,11 +187,19 @@ describe('appSettings', () => {
     await assertFails(updateDoc(doc(dbAs(env, 'admin'), 'appSettings', 'global'), { ...patch, updatedBy: 'alice' }));
     await assertFails(
       updateDoc(doc(dbAs(env, 'admin'), 'appSettings', 'global'), {
-        rounding: 'EURO',
+        rounding: 'TWO_CENTS',
         updatedAt: serverTimestamp(),
         updatedBy: 'admin',
       }),
     );
+  });
+
+  it('accepte chaque règle d’arrondi connue, dont FIVE_CENTS (0.05 CHF)', async () => {
+    for (const rounding of ['FIVE_CENTS', 'TEN_CENTS', 'FIFTY_CENTS', 'CENT']) {
+      await assertSucceeds(
+        updateDoc(doc(dbAs(env, 'admin'), 'appSettings', 'global'), { rounding, updatedAt: serverTimestamp(), updatedBy: 'admin' }),
+      );
+    }
   });
 });
 

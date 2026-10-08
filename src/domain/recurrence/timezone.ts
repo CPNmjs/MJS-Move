@@ -1,7 +1,9 @@
 /**
- * Conversions date ↔ heure locale Europe/Paris sans dépendance externe (Intl uniquement).
+ * Conversions date ↔ heure locale Europe/Zurich (site MJS de Plan-les-Ouates) sans dépendance
+ * externe (Intl uniquement). Europe/Zurich et Europe/Paris suivent les mêmes règles (CET/CEST,
+ * mêmes dates de changement d'heure) : les fonctions `paris*` historiques gardent leur nom.
  */
-export const APP_TIME_ZONE = 'Europe/Paris';
+export const APP_TIME_ZONE = 'Europe/Zurich';
 
 const partsFormatter = new Intl.DateTimeFormat('en-US', {
   timeZone: APP_TIME_ZONE,

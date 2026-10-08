@@ -9,7 +9,7 @@ import {
   calculateTripCost,
   computeWorkingDays,
 } from '@/domain/pricing';
-import { formatMoney } from '@/domain/format';
+import { formatFuelPrice, formatMoney } from '@/domain/format';
 import type { AppSettings, AuditAction, AuditLog, RoundingRule, UserPrivate } from '@/domain/types';
 
 // ---------------------------------------------------------------- Audit
@@ -66,7 +66,7 @@ function formatDetailValue(key: string, value: string | number | boolean | null)
     return value ? 'oui' : 'non';
   }
   if (typeof value === 'number') {
-    if (CENTS_KEYS.has(key)) return key === 'fuelPricePerLiterCents' ? `${formatMoney(value)}/L` : formatMoney(value);
+    if (CENTS_KEYS.has(key)) return key === 'fuelPricePerLiterCents' ? formatFuelPrice(value) : formatMoney(value);
     return String(value);
   }
   if (key === 'role') return value === 'ADMIN' ? 'administrateur' : 'utilisateur';
@@ -83,7 +83,7 @@ function formatDetailValue(key: string, value: string | number | boolean | null)
   return value;
 }
 
-/** Détails d'une entrée d'audit en texte FR lisible (« Montant : 4,16 € · Compte : désactivé »). */
+/** Détails d'une entrée d'audit en texte FR lisible (« Montant : 4.16 CHF · Compte : désactivé »). */
 export function describeAuditDetails(log: Pick<AuditLog, 'details'>): string {
   return Object.entries(log.details)
     .map(([k, v]) => `${DETAIL_LABEL[k] ?? k} : ${formatDetailValue(k, v)}`)
@@ -160,12 +160,16 @@ export function co2Hypothesis(kgPerKm: number): string {
 
 export const ROUNDING_LABEL: Record<RoundingRule, string> = {
   CENT: 'Au centime',
-  TEN_CENTS: 'À 0,10 €',
-  FIFTY_CENTS: 'À 0,50 €',
+  FIVE_CENTS: 'À 0.05 CHF',
+  TEN_CENTS: 'À 0.10 CHF',
+  FIFTY_CENTS: 'À 0.50 CHF',
 };
 
+/** Règles d'arrondi proposées, dans l'ordre d'affichage. */
+export const ROUNDING_RULES: readonly RoundingRule[] = ['CENT', 'FIVE_CENTS', 'TEN_CENTS', 'FIFTY_CENTS'];
+
 function isRoundingRule(v: string): v is RoundingRule {
-  return v === 'CENT' || v === 'TEN_CENTS' || v === 'FIFTY_CENTS';
+  return (ROUNDING_RULES as readonly string[]).includes(v);
 }
 
 /** Champs éditables par l'administrateur (brouillon du formulaire ; `null` = champ vide). */
@@ -211,7 +215,7 @@ export function validateSettings(d: SettingsDraft): SettingsErrors {
   const e: SettingsErrors = {};
   if (!d.mjsAddress) e.mjsAddress = 'Choisissez une adresse dans la liste.';
   if (d.fuelPricePerLiterCents === null || d.fuelPricePerLiterCents <= 0 || d.fuelPricePerLiterCents > 1000)
-    e.fuelPricePerLiterCents = 'Saisissez un prix entre 0,01 € et 10,00 € par litre.';
+    e.fuelPricePerLiterCents = 'Saisissez un prix entre 0.01 CHF et 10.00 CHF par litre.';
   if (!isInt(d.weeksPerYear) || d.weeksPerYear < 1 || d.weeksPerYear > 53) e.weeksPerYear = 'Entre 1 et 53 semaines.';
   if (!isInt(d.daysPerWeek) || d.daysPerWeek < 1 || d.daysPerWeek > 7) e.daysPerWeek = 'Entre 1 et 7 jours.';
   if (!isInt(d.vacationWeeks) || d.vacationWeeks < 0 || d.vacationWeeks > 52) e.vacationWeeks = 'Entre 0 et 52 semaines.';

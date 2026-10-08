@@ -63,6 +63,11 @@ describe('rides — création', () => {
     await assertSucceeds(batch.commit());
   });
 
+  it('accepte un snapshot arrondi aux 5 centimes (FIVE_CENTS)', async () => {
+    const r = doc(dbAs(env, 'driver'), 'rides', 'r1');
+    await assertSucceeds(setDoc(r, newRideData('driver', { snapshot: snapshotData({ rounding: 'FIVE_CENTS' }) })));
+  });
+
   it('refuse un trajet invalide', async () => {
     const db = dbAs(env, 'driver');
     const r = doc(db, 'rides', 'r1');
@@ -71,6 +76,7 @@ describe('rides — création', () => {
     await assertFails(setDoc(r, newRideData('driver', { seatsTotal: 0 })));
     await assertFails(setDoc(r, newRideData('driver', { status: 'COMPLETED' })));
     await assertFails(setDoc(r, newRideData('driver', { snapshot: snapshotData({ calculatedTripCostCents: 1 }) })));
+    await assertFails(setDoc(r, newRideData('driver', { snapshot: snapshotData({ rounding: 'TWO_CENTS' }) })));
     await assertFails(
       setDoc(r, newRideData('driver', { departure: { label: 'x', city: 'x', location: { lat: 46.193412, lng: 6.234 } } })),
     );
