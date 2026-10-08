@@ -1,0 +1,98 @@
+# CI MJS Move : lint -> typecheck -> tests unitaires -> build, + tests des Security Rules (émulateur Firestore).
+# Déclenché sur toutes les branches sauf `main` (sur `main`, deploy.yml rappelle ce workflow avant de déployer)
+# et sur chaque pull request.
+name: CI
+
+on:
+  push:
+    branches-ignore:
+      - main
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22'
+
+jobs:
+  quality:
+    name: Lint, typecheck, tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Lint (oxlint)
+        run: npm run lint
+
+      - name: Typecheck (tsc -b)
+        run: npm run typecheck
+
+      - name: Tests unitaires (Vitest)
+        run: npm test
+
+      - name: Build (Vite + PWA)
+        run: npm run build
+        env:
+          # Configuration Web Firebase : Variables GitHub (Settings > Secrets and variables > Actions > Variables).
+          # Valeurs de repli neutres : le build n'a pas besoin d'un vrai projet pour compiler.
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY || 'ci-placeholder' }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN || 'demo-mjs-move.firebaseapp.com' }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID || 'demo-mjs-move' }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET || 'demo-mjs-move.appspot.com' }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID || '000000000000' }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID || '1:000000000000:web:ci' }}
+
+      - name: Archiver le build
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          retention-days: 7
+
+  rules:
+    name: Tests des Security Rules (émulateur)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      # L'émulateur Firestore est une application Java (JDK 21 requis par firebase-tools récents).
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Cache des émulateurs Firebase
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Tests des règles Firestore + intégration des services
+        # firebase emulators:exec --only firestore,auth --project demo-mjs-move
+        # (projet "demo-" : aucun accès au cloud, aucun secret)
+        run: npm run test:rules

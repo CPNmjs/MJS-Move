@@ -1,0 +1,102 @@
+/*
+ * MJS Move — design tokens (Tailwind v4 @theme).
+ * Rouge MJS utilisé avec parcimonie : emblème, CTA principal, accent actif.
+ * Chaque token --color-X génère les utilitaires bg-X / text-X / border-X / ring-X.
+ */
+@theme {
+  /* Typographie : pile système (pas de police distante → offline + RGPD) */
+  --font-sans: Inter, 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI',
+    system-ui, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: Inter, 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Display',
+    'Segoe UI', system-ui, Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  /* Marque */
+  --color-brand: #d70215; /* rouge MJS — 5,4:1 sur blanc */
+  --color-brand-hover: #b80112;
+  --color-brand-active: #9c0110;
+  --color-brand-soft: #fcecee;
+  --color-brand-ink: #a10010; /* texte rouge sur fond clair (AA+) */
+
+  /* Neutres chauds */
+  --color-ink: #1a1a1a; /* anthracite — texte principal */
+  --color-ink-soft: #3a3835; /* texte secondaire fort */
+  --color-muted: #625f5b; /* texte secondaire — 6,2:1 sur blanc */
+  --color-faint: #8c8782; /* icônes décoratives, placeholders (pas de texte informatif) */
+  --color-line: #e8e4de; /* bordures */
+  --color-line-strong: #d6d0c8;
+  --color-canvas: #f7f5f1; /* fond d'application ivoire */
+  --color-surface: #ffffff; /* cartes */
+  --color-sunken: #f0ede8; /* champs, zones en creux */
+
+  /* Champagne — touche joaillerie, très discrète */
+  --color-gold: #a88a5c;
+  --color-gold-ink: #7a6038;
+  --color-gold-soft: #f5efe4;
+
+  /* Statuts (sobres) — *-ink pour le texte, *-soft pour les fonds */
+  --color-success: #1f7a4d;
+  --color-success-ink: #17603c;
+  --color-success-soft: #e7f3ec;
+  --color-warning: #b26b00;
+  --color-warning-ink: #8a5300;
+  --color-warning-soft: #fbf1dd;
+  --color-danger: #b42318;
+  --color-danger-ink: #962015;
+  --color-danger-soft: #fbeae8;
+  --color-info: #2a5d8f;
+  --color-info-ink: #224d77;
+  --color-info-soft: #e8eff7;
+
+  /* Rayons */
+  --radius-card: 1rem;
+  --radius-field: 0.75rem;
+
+  /* Ombres douces */
+  --shadow-card: 0 1px 2px rgb(26 26 26 / 0.04), 0 1px 1px rgb(26 26 26 / 0.03);
+  --shadow-raised: 0 2px 4px rgb(26 26 26 / 0.04), 0 8px 24px -6px rgb(26 26 26 / 0.1);
+  --shadow-pop: 0 12px 40px -8px rgb(26 26 26 / 0.22), 0 2px 6px rgb(26 26 26 / 0.06);
+  --shadow-brand: 0 6px 18px -4px rgb(215 2 21 / 0.45);
+
+  /* Animations */
+  --animate-fade-in: fade-in 180ms ease-out both;
+  --animate-slide-up: slide-up 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-scale-in: scale-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-shimmer: shimmer 1.4s ease-in-out infinite;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes slide-up {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  @keyframes scale-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  @keyframes shimmer {
+    0% {
+      background-position: -200% 0;
+    }
+    100% {
+      background-position: 200% 0;
+    }
+  }
+}

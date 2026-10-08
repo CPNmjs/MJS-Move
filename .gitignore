@@ -1,0 +1,52 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Dépendances / build
+node_modules
+dist
+dist-ssr
+dev-dist
+coverage/
+*.tsbuildinfo
+*.local
+
+# Variables d'environnement (seul .env.example est versionné)
+.env
+.env.*
+!.env.example
+
+# Firebase (cache CLI, logs et données d'émulateurs)
+.firebase/
+firebase-debug*.log
+firestore-debug.log
+database-debug.log
+pubsub-debug.log
+ui-debug.log
+emulator-data/
+
+# Secrets / identifiants — ne JAMAIS versionner
+service-account*.json
+*-credentials.json
+*-service-account.json
+*.pem
+*.p12
+*.key
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+Thumbs.db
+desktop.ini
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

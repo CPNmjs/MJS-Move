@@ -1,0 +1,29 @@
+# Changelog
+
+Toutes les évolutions notables de MJS Move sont consignées ici.
+Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versionnement [SemVer](https://semver.org/lang/fr/).
+
+## [Non publié]
+
+### Ajouté
+- Géocodage des adresses suisses (swisstopo SearchServer) en parallèle de l'IGN ; routage OSRM pour les trajets suisses / transfrontaliers.
+- Validation des inscriptions par un administrateur (comptes créés inactifs, écran d'attente, section « Comptes en attente ») ; premier admin bootstrapé par `scripts/promote-admin.mjs`.
+- Procédure de sauvegarde manuelle (Spark) et option Blaze documentées.
+
+### Modifié
+- `npm run test:rules` lance les émulateurs Firestore **et** Auth (le test d'intégration des services est désormais exécuté en CI).
+- Projets Firebase réels : `mjs-move-dev` et `mjs-move-prod` (Firestore `europe-west6`).
+
+## [0.1.0] — 2026-10-07
+
+Première version de travail (socle V1).
+
+### Ajouté
+- Socle PWA Vite + React 19 + TypeScript strict + React Router + Tailwind CSS v4 + `vite-plugin-pwa`, identité visuelle MJS.
+- Modèle de données partagé (`src/domain/types.ts`) et contrats de services (`src/services/contracts.ts`).
+- Module métier pur `src/domain/pricing` (carburant, parking, coût trajet, coefficient de distance, parts passagers, arrondis, snapshot), `geo`, `recurrence`, `format`, avec tests unitaires.
+- Services Firebase (Auth email/mot de passe, Firestore) et géolocalisation (IGN Géoplateforme, repli OSRM puis vol d'oiseau × 1,3).
+- Security Rules Firestore, index, tests des règles sur émulateur.
+- Scripts d'administration : initialisation des paramètres globaux, promotion du premier administrateur.
+- CI GitHub Actions (lint, typecheck, tests, tests des règles, build) et déploiement automatique sur Firebase Hosting depuis `main` ; canal de preview optionnel sur PR.
+- Documentation : README, architecture, installation, déploiement, Firebase, GitHub, modèle de données, sécurité Firestore, dépendances externes.

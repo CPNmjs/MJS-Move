@@ -1,0 +1,159 @@
+import { describe, expect, it } from 'vitest';
+import type { AppSettings } from '@/domain/types';
+import {
+  applyUserValidated,
+  AUDIT_ACTION_LABEL,
+  canEditUser,
+  pendingUsersHint,
+  co2Hypothesis,
+  describeAuditDetails,
+  draftFromSettings,
+  filterUsers,
+  formatCo2,
+  formatPercent,
+  isFieldModified,
+  previewExample,
+  previewWorkingDays,
+  settingsPatch,
+  validateSettings,
+  workingDaysFormula,
+} from './adminModel';
+
+const nbsp = (s: string) => s.replace(/[  ]/g, ' ');
+
+const SETTINGS: AppSettings = {
+  mjsAddress: { label: 'MJS, Genève', city: 'Genève', postcode: '1200', location: { lat: 46.2, lng: 6.14 } },
+  fuelPricePerLiterCents: 200,
+  weeksPerYear: 52,
+  daysPerWeek: 5,
+  vacationWeeks: 6,
+  extraDaysOff: 2,
+  workingDaysMode: 'COMPUTED',
+  workingDaysManual: 228,
+  rounding: 'CENT',
+  includeParking: true,
+  includeToll: true,
+  updatedAt: new Date(),
+  updatedBy: 'admin',
+};
+
+describe('audit', () => {
+  it('a un libellé FR pour chaque action', () => {
+    expect(AUDIT_ACTION_LABEL.PAYMENT_RECEIVED).toBe('Paiement reçu');
+    expect(Object.values(AUDIT_ACTION_LABEL).every((l) => l.length > 0)).toBe(true);
+  });
+  it('décrit les détails en FR', () => {
+    expect(nbsp(describeAuditDetails({ details: { amountCents: 416, active: false } }))).toBe('Montant : 4,16 € · Compte : désactivé');
+    expect(describeAuditDetails({ details: { role: 'ADMIN', rounding: 'TEN_CENTS' } })).toBe('Rôle : administrateur · Arrondi : À 0,10 €');
+    expect(nbsp(describeAuditDetails({ details: { fuelPricePerLiterCents: 185 } }))).toBe('Prix carburant : 1,85 €/L');
+    expect(describeAuditDetails({ details: { mjsAddress: JSON.stringify({ label: 'Rue X' }) } })).toBe('Adresse MJS : Rue X');
+    expect(describeAuditDetails({ details: { inconnu: 3 } })).toBe('inconnu : 3');
+    expect(describeAuditDetails({ details: {} })).toBe('');
+  });
+});
+
+describe('utilisateurs', () => {
+  const users = [
+    { id: '1', firstName: 'Élodie', lastName: 'Martin', email: 'e.martin@mjs.ch', homeAddress: null },
+    { id: '2', firstName: 'Paul', lastName: 'Durand', email: 'p.durand@mjs.ch', homeAddress: { ...SETTINGS.mjsAddress, city: 'Annemasse' } },
+  ];
+  it('filtre sans tenir compte des accents ni de la casse, sur plusieurs termes', () => {
+    expect(filterUsers(users, 'elodie').map((u) => u.id)).toEqual(['1']);
+    expect(filterUsers(users, 'annemasse').map((u) => u.id)).toEqual(['2']);
+    expect(filterUsers(users, 'paul durand').map((u) => u.id)).toEqual(['2']);
+    expect(filterUsers(users, '  ')).toHaveLength(2);
+    expect(filterUsers(users, 'zzz')).toHaveLength(0);
+  });
+  it('valide un compte en attente : retiré de la file, actif dans la liste', () => {
+    const pending = [
+      { id: 'a', active: false },
+      { id: 'b', active: false },
+    ];
+    const all = [{ id: 'a', active: false }, { id: 'z', active: true }];
+    const out = applyUserValidated({ pending, all }, 'a');
+    expect(out.pending.map((u) => u.id)).toEqual(['b']);
+    expect(out.all).toEqual([{ id: 'a', active: true }, { id: 'z', active: true }]);
+  });
+  it('libellé du compteur en attente', () => {
+    expect(pendingUsersHint(0)).toBe('Aucun compte à valider');
+    expect(pendingUsersHint(1)).toBe('1 compte à valider');
+    expect(pendingUsersHint(4)).toBe('4 comptes à valider');
+  });
+  it("empêche de modifier son propre compte", () => {
+    expect(canEditUser('1', { id: '1' })).toBe(false);
+    expect(canEditUser('1', { id: '2' })).toBe(true);
+  });
+});
+
+describe('dashboard', () => {
+  it('formate le taux de remplissage', () => {
+    expect(nbsp(formatPercent(0.724))).toBe('72 %');
+    expect(nbsp(formatPercent(2))).toBe('100 %');
+    expect(nbsp(formatPercent(Number.NaN))).toBe('0 %');
+  });
+  it('formate le CO₂', () => {
+    expect(nbsp(formatCo2(12.4))).toBe('12,4 kg');
+    expect(nbsp(formatCo2(1340))).toBe('1,3 t');
+    expect(nbsp(formatCo2(-1))).toBe('0 kg');
+    expect(co2Hypothesis(0.12)).toContain('120 g CO₂/km');
+  });
+});
+
+describe('paramètres tarifaires', () => {
+  it('jours travaillés calculés : 52×5 − (6×5+2) = 228 ; mode manuel', () => {
+    const d = draftFromSettings(SETTINGS);
+    expect(previewWorkingDays(d)).toBe(228);
+    expect(previewWorkingDays({ ...d, workingDaysMode: 'MANUAL', workingDaysManual: 210 })).toBe(210);
+    expect(workingDaysFormula(d)).toBe('52 × 5 − (6 × 5 + 2) = 228 jours');
+    expect(workingDaysFormula({ ...d, workingDaysMode: 'MANUAL' })).toBe('52 × 5 − (6 × 5 + 2) = 228 jours');
+  });
+
+  it('aperçu exemple 32 km, 6,5 L/100, parking 1 200 €, péage 2,50 €', () => {
+    const p = previewExample(draftFromSettings(SETTINGS));
+    expect(p.fuelCents).toBe(416);
+    expect(p.parkingDailyCents).toBe(526);
+    expect(p.tollCents).toBe(250);
+    expect(p.tripCostCents).toBe(1192);
+    expect(p.shares).toEqual([
+      { passengers: 1, cents: 1192 },
+      { passengers: 2, cents: 596 },
+      { passengers: 3, cents: 397 },
+    ]);
+  });
+
+  it("l'aperçu suit l'arrondi et la désactivation des coûts", () => {
+    const d = { ...draftFromSettings(SETTINGS), rounding: 'TEN_CENTS' as const, includeParking: false };
+    const p = previewExample(d);
+    expect(p.parkingDailyCents).toBe(0);
+    expect(p.tripCostCents).toBe(666);
+    expect(p.shares[2]?.cents).toBe(220);
+  });
+
+  it('valide les bornes', () => {
+    const d = draftFromSettings(SETTINGS);
+    expect(validateSettings(d)).toEqual({});
+    expect(validateSettings({ ...d, fuelPricePerLiterCents: 0 }).fuelPricePerLiterCents).toBeDefined();
+    expect(validateSettings({ ...d, mjsAddress: null }).mjsAddress).toBeDefined();
+    expect(validateSettings({ ...d, daysPerWeek: 8 }).daysPerWeek).toBeDefined();
+    expect(validateSettings({ ...d, weeksPerYear: null }).weeksPerYear).toBeDefined();
+    expect(validateSettings({ ...d, vacationWeeks: 52, extraDaysOff: 0 }).extraDaysOff).toBeDefined();
+    expect(validateSettings({ ...d, workingDaysMode: 'MANUAL', workingDaysManual: 0 }).workingDaysManual).toBeDefined();
+    // en mode manuel, un calcul incohérent n'est pas bloquant
+    expect(validateSettings({ ...d, workingDaysMode: 'MANUAL', vacationWeeks: 52 })).toEqual({});
+  });
+
+  it('ne renvoie que les champs modifiés', () => {
+    const d = { ...draftFromSettings(SETTINGS), fuelPricePerLiterCents: 185, rounding: 'TEN_CENTS' as const };
+    expect(settingsPatch(SETTINGS, d)).toEqual({ fuelPricePerLiterCents: 185, rounding: 'TEN_CENTS' });
+    expect(settingsPatch(SETTINGS, draftFromSettings(SETTINGS))).toEqual({});
+    expect(isFieldModified(SETTINGS, d, 'fuelPricePerLiterCents')).toBe(true);
+    expect(isFieldModified(SETTINGS, d, 'weeksPerYear')).toBe(false);
+  });
+
+  it("compare l'adresse MJS par valeur", () => {
+    const same = { ...draftFromSettings(SETTINGS), mjsAddress: { ...SETTINGS.mjsAddress } };
+    expect(settingsPatch(SETTINGS, same)).toEqual({});
+    const moved = { ...same, mjsAddress: { ...SETTINGS.mjsAddress, label: 'Autre', location: { lat: 1, lng: 2 } } };
+    expect(Object.keys(settingsPatch(SETTINGS, moved))).toEqual(['mjsAddress']);
+  });
+});

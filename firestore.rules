@@ -1,0 +1,406 @@
+rules_version = '2';
+
+// =============================================================================
+// MJS Move — Firestore Security Rules
+// Plan Spark (pas de Cloud Functions) : l'intégrité métier est garantie ici,
+// en complément des transactions/batches côté client (src/services/**).
+// Tout ce qui n'est pas explicitement autorisé est refusé.
+// =============================================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------------------------------------------------------- helpers
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function userPath(id) { return /databases/$(database)/documents/users/$(id); }
+    function ridePath(id) { return /databases/$(database)/documents/rides/$(id); }
+    function bookingPath(id) { return /databases/$(database)/documents/bookings/$(id); }
+
+    function me() { return get(userPath(uid())).data; }
+    /** Utilisateur connecté, avec un profil users/{uid} existant et actif. */
+    function isActive() { return signedIn() && exists(userPath(uid())) && me().active == true; }
+    function isAdmin() { return isActive() && me().role == 'ADMIN'; }
+
+    function changedKeys() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function isStr(v, max) { return v is string && v.size() <= max; }
+    function isNonEmptyStr(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
+    function isStrOrNull(v, max) { return v == null || isStr(v, max); }
+    function isNumOrNull(v) { return v == null || (v is number && v >= 0); }
+    function isCount(v) { return v is int && v >= 0; }
+
+    function validPoint(p) {
+      return p is map && p.lat is number && p.lng is number
+        && p.lat >= -90 && p.lat <= 90 && p.lng >= -180 && p.lng <= 180;
+    }
+    /** Coordonnée arrondie à 3 décimales (~100 m) : confidentialité du point de départ. */
+    function isRounded3(v) { return math.abs(v * 1000 - math.round(v * 1000)) < 0.000001; }
+    function validAddress(a) {
+      return a is map
+        && a.keys().hasAll(['label', 'city', 'postcode', 'location'])
+        && a.keys().hasOnly(['label', 'city', 'postcode', 'location'])
+        && isNonEmptyStr(a.label, 300) && isStr(a.city, 120) && isStr(a.postcode, 20)
+        && validPoint(a.location);
+    }
+    function validVehicle(v) {
+      return v is map
+        && v.keys().hasOnly(['label', 'consumptionLPer100', 'maxPassengers', 'annualParkingCostCents'])
+        && isStrOrNull(v.get('label', null), 80)
+        && isNumOrNull(v.get('consumptionLPer100', null))
+        && (v.get('maxPassengers', null) == null || (v.maxPassengers is int && v.maxPassengers >= 0 && v.maxPassengers <= 8))
+        && isNumOrNull(v.get('annualParkingCostCents', null));
+    }
+
+    // ================================================================== users
+    // Données privées : propriétaire ou ADMIN. Aucun listing hors ADMIN.
+    match /users/{userId} {
+      allow get: if signedIn() && (uid() == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if signedIn() && uid() == userId
+        && request.resource.data.keys().hasOnly(['firstName', 'lastName', 'email', 'phone', 'homeAddress',
+             'role', 'active', 'vehicle', 'lastTollCents', 'createdAt'])
+        && request.resource.data.keys().hasAll(['firstName', 'lastName', 'email', 'role', 'active', 'createdAt'])
+        && request.resource.data.role == 'USER'
+        // Inscription soumise à validation : le compte naît inactif, seul un ADMIN l'active.
+        && request.resource.data.active == false
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.createdAt == request.time
+        && validUserFields(request.resource.data);
+
+      // Le propriétaire (même inactif / en attente de validation, pour préparer l'onboarding)
+      // ne peut modifier ni son rôle, ni son statut actif, ni son email.
+      allow update: if (
+          signedIn() && uid() == userId
+          && changedKeys().hasOnly(['firstName', 'lastName', 'phone', 'homeAddress', 'vehicle', 'lastTollCents'])
+          && validUserFields(request.resource.data)
+        ) || (
+          isAdmin()
+          && changedKeys().hasOnly(['role', 'active'])
+          && request.resource.data.role in ['USER', 'ADMIN']
+          && request.resource.data.active is bool
+        );
+
+      allow delete: if false;
+    }
+
+    function validUserFields(d) {
+      return isNonEmptyStr(d.firstName, 60) && isNonEmptyStr(d.lastName, 60)
+        && isStrOrNull(d.get('phone', null), 30)
+        && (d.get('homeAddress', null) == null || validAddress(d.homeAddress))
+        && (d.get('vehicle', null) == null || validVehicle(d.vehicle))
+        && isNumOrNull(d.get('lastTollCents', null));
+    }
+
+    // ========================================================= publicProfiles
+    match /publicProfiles/{profileId} {
+      allow get: if isActive() || (signedIn() && uid() == profileId);
+      allow list: if isAdmin();
+
+      allow create: if signedIn() && uid() == profileId
+        && request.resource.data.keys().hasOnly(['firstName', 'lastName', 'initials', 'city', 'vehicleLabel', 'active'])
+        && request.resource.data.active == false
+        && validPublicProfile(request.resource.data);
+
+      allow update: if (
+          signedIn() && uid() == profileId
+          && changedKeys().hasOnly(['firstName', 'lastName', 'initials', 'city', 'vehicleLabel'])
+          && validPublicProfile(request.resource.data)
+        ) || (
+          isAdmin() && changedKeys().hasOnly(['active']) && request.resource.data.active is bool
+        );
+
+      allow delete: if false;
+    }
+
+    function validPublicProfile(d) {
+      return isNonEmptyStr(d.firstName, 60) && isNonEmptyStr(d.lastName, 60)
+        && isStr(d.initials, 4) && isStr(d.city, 120) && isStrOrNull(d.get('vehicleLabel', null), 80);
+    }
+
+    // ================================================================== rides
+    function validSnapshot(s) {
+      return s is map
+        && s.keys().hasOnly(['fuelPriceUsedCents', 'workingDaysUsed', 'annualParkingCostUsedCents', 'consumptionUsed',
+             'roadDistanceKm', 'tollUsedCents', 'fuelCostCents', 'parkingDailyCostCents', 'calculatedTripCostCents',
+             'rounding', 'distanceSource'])
+        && s.keys().hasAll(['fuelPriceUsedCents', 'workingDaysUsed', 'annualParkingCostUsedCents', 'consumptionUsed',
+             'roadDistanceKm', 'tollUsedCents', 'fuelCostCents', 'parkingDailyCostCents', 'calculatedTripCostCents',
+             'rounding', 'distanceSource'])
+        && s.fuelPriceUsedCents is number && s.fuelPriceUsedCents >= 0
+        && s.workingDaysUsed is number && s.workingDaysUsed >= 0
+        && s.annualParkingCostUsedCents is number && s.annualParkingCostUsedCents >= 0
+        && s.consumptionUsed is number && s.consumptionUsed >= 0
+        && s.roadDistanceKm is number && s.roadDistanceKm > 0
+        && s.tollUsedCents is number && s.tollUsedCents >= 0
+        && s.fuelCostCents is number && s.fuelCostCents >= 0
+        && s.parkingDailyCostCents is number && s.parkingDailyCostCents >= 0
+        && s.calculatedTripCostCents == s.fuelCostCents + s.parkingDailyCostCents + s.tollUsedCents
+        && s.rounding in ['CENT', 'TEN_CENTS', 'FIFTY_CENTS']
+        && s.distanceSource in ['ROUTING', 'ESTIMATED'];
+    }
+
+    function validNewRide(d) {
+      let keys = ['driverId', 'driverName', 'driverInitials', 'vehicleLabel', 'departure', 'destination',
+                  'departureAt', 'dayKey', 'seatsTotal', 'seatsTaken', 'pendingCount', 'snapshot', 'status',
+                  'recurrenceGroupId', 'finalShares', 'createdAt', 'completedAt', 'cancelledAt'];
+      return d.keys().hasOnly(keys) && d.keys().hasAll(keys)
+        && d.driverId == uid()
+        && isNonEmptyStr(d.driverName, 80) && isStr(d.driverInitials, 4) && isStrOrNull(d.vehicleLabel, 80)
+        && d.departure is map && isStr(d.departure.label, 300) && isStr(d.departure.city, 120)
+        && validPoint(d.departure.location)
+        && isRounded3(d.departure.location.lat) && isRounded3(d.departure.location.lng)
+        && d.destination is map && isStr(d.destination.label, 300) && isStr(d.destination.city, 120)
+        && validPoint(d.destination.location) && d.destination.isMjs is bool
+        && d.departureAt is timestamp && isNonEmptyStr(d.dayKey, 10)
+        && d.seatsTotal is int && d.seatsTotal >= 1 && d.seatsTotal <= 8
+        && d.seatsTaken == 0 && d.pendingCount == 0
+        && validSnapshot(d.snapshot)
+        && d.status == 'OPEN'
+        && isStrOrNull(d.recurrenceGroupId, 64)
+        && d.finalShares == null && d.completedAt == null && d.cancelledAt == null
+        && d.createdAt == request.time;
+    }
+
+    function countersValid(d) {
+      return isCount(d.seatsTaken) && isCount(d.pendingCount) && d.seatsTaken <= d.seatsTotal;
+    }
+
+    /** Mises à jour du conducteur (ride OPEN). */
+    function driverRideUpdate() {
+      let before = resource.data;
+      let after = request.resource.data;
+      return before.driverId == uid() && before.status == 'OPEN' && (
+        // Modification du péage (snapshot recalculé, seuls péage et total changent)
+        (changedKeys().hasOnly(['snapshot'])
+          && after.snapshot.diff(before.snapshot).affectedKeys().hasOnly(['tollUsedCents', 'calculatedTripCostCents'])
+          && validSnapshot(after.snapshot))
+        // Acceptation / refus (compteurs maintenus en transaction, cf. règles bookings)
+        || (changedKeys().hasOnly(['seatsTaken', 'pendingCount']) && countersValid(after))
+        || rideCancelUpdate()
+        // Clôture : parts figées, une par passager confirmé
+        || (after.status == 'COMPLETED'
+          && changedKeys().hasOnly(['status', 'completedAt', 'finalShares', 'pendingCount', 'passengerKm'])
+          && after.completedAt == request.time
+          && after.finalShares is map && after.finalShares.size() == before.seatsTaken
+          && after.pendingCount == 0
+          && after.passengerKm is number && after.passengerKm >= 0)
+      );
+    }
+
+    function rideCancelUpdate() {
+      return resource.data.status == 'OPEN'
+        && request.resource.data.status == 'CANCELLED'
+        && changedKeys().hasOnly(['status', 'cancelledAt', 'pendingCount'])
+        && request.resource.data.cancelledAt == request.time
+        && request.resource.data.pendingCount == 0;
+    }
+
+    /** Un passager ne touche qu'aux compteurs, en cohérence avec SA réservation modifiée dans la même transaction. */
+    function passengerCounterUpdate(rideId) {
+      let before = resource.data;
+      let after = request.resource.data;
+      let bid = rideId + '_' + uid();
+      let existed = exists(bookingPath(bid));
+      let bAfter = getAfter(bookingPath(bid)).data;
+      return before.driverId != uid() && before.status == 'OPEN'
+        && changedKeys().hasOnly(['seatsTaken', 'pendingCount']) && countersValid(after)
+        && (
+          // demande de place
+          (bAfter.status == 'PENDING'
+            && (!existed || get(bookingPath(bid)).data.status in ['REJECTED', 'CANCELLED'])
+            && after.pendingCount == before.pendingCount + 1 && after.seatsTaken == before.seatsTaken)
+          // annulation d'une demande en attente
+          || (existed && get(bookingPath(bid)).data.status == 'PENDING' && bAfter.status == 'CANCELLED'
+            && after.pendingCount == before.pendingCount - 1 && after.seatsTaken == before.seatsTaken)
+          // annulation d'une place confirmée : libère la place
+          || (existed && get(bookingPath(bid)).data.status == 'CONFIRMED' && bAfter.status == 'CANCELLED'
+            && after.seatsTaken == before.seatsTaken - 1 && after.pendingCount == before.pendingCount)
+        );
+    }
+
+    match /rides/{rideId} {
+      allow read: if isActive();
+      allow create: if isActive() && validNewRide(request.resource.data);
+      allow update: if isActive() && (
+        driverRideUpdate()
+        || passengerCounterUpdate(rideId)
+        || (isAdmin() && rideCancelUpdate())   // modération
+      );
+      allow delete: if false;
+    }
+
+    // =============================================================== bookings
+    function validBookingRequest(bookingId) {
+      let d = request.resource.data;
+      let ride = get(ridePath(d.rideId)).data;
+      let rideAfter = getAfter(ridePath(d.rideId)).data;
+      let keys = ['rideId', 'driverId', 'passengerId', 'passengerName', 'passengerInitials', 'passengerCity',
+                  'distanceToDepartureKm', 'coefficient', 'status', 'createdAt', 'decidedAt', 'rideDepartureAt'];
+      return d.keys().hasOnly(keys) && d.keys().hasAll(keys)
+        && d.passengerId == uid()
+        && bookingId == d.rideId + '_' + uid()
+        && d.status == 'PENDING' && d.decidedAt == null && d.createdAt == request.time
+        && isNonEmptyStr(d.passengerName, 130) && isStr(d.passengerInitials, 4) && isStr(d.passengerCity, 120)
+        && d.distanceToDepartureKm is number && d.distanceToDepartureKm >= 0
+        && d.coefficient is number && d.coefficient >= 0 && d.coefficient <= 1
+        && ride.status == 'OPEN'
+        && ride.driverId == d.driverId && d.driverId != uid()
+        && ride.seatsTaken < ride.seatsTotal
+        && ride.departureAt > request.time
+        && d.rideDepartureAt == ride.departureAt
+        && rideAfter.pendingCount == ride.pendingCount + 1;
+    }
+
+    function decisionFieldsOnly() {
+      return changedKeys().hasOnly(['status', 'decidedAt']) && request.resource.data.decidedAt == request.time;
+    }
+
+    /** Annulation par le passager (ride OPEN) ; les compteurs du trajet doivent suivre. */
+    function passengerCancel() {
+      let rideBefore = get(ridePath(resource.data.rideId)).data;
+      let rideAfter = getAfter(ridePath(resource.data.rideId)).data;
+      return decisionFieldsOnly() && request.resource.data.status == 'CANCELLED'
+        && rideBefore.status == 'OPEN'
+        && (
+          (resource.data.status == 'PENDING' && rideAfter.pendingCount == rideBefore.pendingCount - 1
+            && rideAfter.seatsTaken == rideBefore.seatsTaken)
+          || (resource.data.status == 'CONFIRMED' && rideAfter.seatsTaken == rideBefore.seatsTaken - 1
+            && rideAfter.pendingCount == rideBefore.pendingCount)
+        );
+    }
+
+    /** Décision du conducteur : PENDING → CONFIRMED/REJECTED, CONFIRMED → REJECTED. */
+    function driverDecision() {
+      let rideBefore = get(ridePath(resource.data.rideId)).data;
+      let rideAfter = getAfter(ridePath(resource.data.rideId)).data;
+      let from = resource.data.status;
+      let to = request.resource.data.status;
+      return decisionFieldsOnly() && rideBefore.status == 'OPEN' && rideAfter.status == 'OPEN'
+        && (
+          (from == 'PENDING' && to == 'CONFIRMED'
+            && rideAfter.seatsTaken == rideBefore.seatsTaken + 1
+            && rideAfter.pendingCount == rideBefore.pendingCount - 1
+            && rideAfter.seatsTaken <= rideAfter.seatsTotal)
+          || (from == 'PENDING' && to == 'REJECTED'
+            && rideAfter.pendingCount == rideBefore.pendingCount - 1
+            && rideAfter.seatsTaken == rideBefore.seatsTaken)
+          || (from == 'CONFIRMED' && to == 'REJECTED'
+            && rideAfter.seatsTaken == rideBefore.seatsTaken - 1
+            && rideAfter.pendingCount == rideBefore.pendingCount)
+        );
+    }
+
+    /** Fermeture des réservations lors de l'annulation (PENDING/CONFIRMED) ou de la clôture (PENDING) du trajet. */
+    function closedWithRide() {
+      let rideBefore = get(ridePath(resource.data.rideId)).data;
+      let rideAfter = getAfter(ridePath(resource.data.rideId)).data;
+      return decisionFieldsOnly() && request.resource.data.status == 'CANCELLED'
+        && rideBefore.status == 'OPEN'
+        && (
+          (rideAfter.status == 'CANCELLED' && resource.data.status in ['PENDING', 'CONFIRMED'])
+          || (rideAfter.status == 'COMPLETED' && resource.data.status == 'PENDING')
+        );
+    }
+
+    match /bookings/{bookingId} {
+      // resource == null : lecture d'un id déterministe inexistant (vérification de doublon en transaction).
+      allow get: if isActive() && (resource == null
+        || resource.data.passengerId == uid() || resource.data.driverId == uid() || isAdmin());
+      // Les requêtes doivent filtrer sur passengerId == uid ou driverId == uid (sauf ADMIN).
+      allow list: if isActive() && (resource.data.passengerId == uid() || resource.data.driverId == uid() || isAdmin());
+
+      allow create: if isActive() && validBookingRequest(bookingId);
+      allow update: if isActive() && (
+        (resource.data.passengerId == uid()
+          && ((resource.data.status in ['REJECTED', 'CANCELLED'] && validBookingRequest(bookingId))
+              || passengerCancel()))
+        || (resource.data.driverId == uid() && driverDecision())
+        || ((resource.data.driverId == uid() || isAdmin()) && closedWithRide())
+      );
+      allow delete: if false;
+    }
+
+    // =============================================================== payments
+    function validPaymentCreate(paymentId) {
+      let d = request.resource.data;
+      let booking = get(bookingPath(paymentId)).data;
+      let rideBefore = get(ridePath(d.rideId)).data;
+      let rideAfter = getAfter(ridePath(d.rideId)).data;
+      let keys = ['rideId', 'bookingId', 'driverId', 'passengerId', 'driverName', 'passengerName', 'rideDate',
+                  'rideLabel', 'amountCents', 'status', 'createdAt', 'receivedAt', 'cancelledAt'];
+      return d.keys().hasOnly(keys) && d.keys().hasAll(keys)
+        && d.driverId == uid() && d.bookingId == paymentId
+        && booking.rideId == d.rideId && booking.driverId == uid()
+        && booking.passengerId == d.passengerId && booking.status == 'CONFIRMED'
+        && rideBefore.driverId == uid() && rideBefore.status == 'OPEN' && rideAfter.status == 'COMPLETED'
+        && d.amountCents is number && d.amountCents >= 0
+        && d.amountCents == rideAfter.finalShares[paymentId]
+        && d.rideDate == rideBefore.departureAt
+        && isStr(d.driverName, 130) && isStr(d.passengerName, 130) && isStr(d.rideLabel, 300)
+        && d.status == 'PENDING' && d.createdAt == request.time
+        && d.receivedAt == null && d.cancelledAt == null;
+    }
+
+    match /payments/{paymentId} {
+      allow get, list: if isActive()
+        && (resource.data.driverId == uid() || resource.data.passengerId == uid() || isAdmin());
+      // Création uniquement par le conducteur, dans la transaction de clôture du trajet.
+      allow create: if isActive() && validPaymentCreate(paymentId);
+      // Seul le conducteur : PENDING → RECEIVED ou PENDING → CANCELLED. Le passager est en lecture seule.
+      allow update: if isActive()
+        && resource.data.driverId == uid()
+        && resource.data.status == 'PENDING'
+        && (
+          (request.resource.data.status == 'RECEIVED'
+            && changedKeys().hasOnly(['status', 'receivedAt'])
+            && request.resource.data.receivedAt == request.time)
+          || (request.resource.data.status == 'CANCELLED'
+            && changedKeys().hasOnly(['status', 'cancelledAt'])
+            && request.resource.data.cancelledAt == request.time)
+        );
+      allow delete: if false;
+    }
+
+    // ============================================================ appSettings
+    function validSettings(d) {
+      return d.keys().hasOnly(['mjsAddress', 'fuelPricePerLiterCents', 'weeksPerYear', 'daysPerWeek', 'vacationWeeks',
+             'extraDaysOff', 'workingDaysMode', 'workingDaysManual', 'rounding', 'includeParking', 'includeToll',
+             'updatedAt', 'updatedBy'])
+        && validAddress(d.mjsAddress)
+        && d.fuelPricePerLiterCents is number && d.fuelPricePerLiterCents > 0 && d.fuelPricePerLiterCents <= 2000
+        && d.weeksPerYear is number && d.weeksPerYear >= 1 && d.weeksPerYear <= 53
+        && d.daysPerWeek is number && d.daysPerWeek >= 1 && d.daysPerWeek <= 7
+        && d.vacationWeeks is number && d.vacationWeeks >= 0 && d.vacationWeeks <= 52
+        && d.extraDaysOff is number && d.extraDaysOff >= 0 && d.extraDaysOff <= 366
+        && d.workingDaysMode in ['COMPUTED', 'MANUAL']
+        && d.workingDaysManual is number && d.workingDaysManual >= 1 && d.workingDaysManual <= 366
+        && d.rounding in ['CENT', 'TEN_CENTS', 'FIFTY_CENTS']
+        && d.includeParking is bool && d.includeToll is bool;
+    }
+
+    match /appSettings/{settingsId} {
+      allow read: if isActive();
+      allow create, update: if isAdmin() && settingsId == 'global'
+        && validSettings(request.resource.data)
+        && request.resource.data.updatedBy == uid()
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ============================================================== auditLogs
+    // Append-only : création par l'acteur lui-même, lecture ADMIN, jamais de modification/suppression.
+    match /auditLogs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isActive()
+        && request.resource.data.keys().hasOnly(['action', 'actorId', 'targetId', 'details', 'createdAt'])
+        && request.resource.data.keys().hasAll(['action', 'actorId', 'targetId', 'details', 'createdAt'])
+        && request.resource.data.actorId == uid()
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.action in ['BOOKING_ACCEPTED', 'BOOKING_REJECTED', 'RIDE_CANCELLED', 'RIDE_COMPLETED',
+             'PAYMENT_RECEIVED', 'PAYMENT_CANCELLED', 'SETTINGS_UPDATED', 'USER_UPDATED']
+        && isNonEmptyStr(request.resource.data.targetId, 200)
+        && request.resource.data.details is map && request.resource.data.details.size() <= 20;
+      allow update, delete: if false;
+    }
+  }
+}

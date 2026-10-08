@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>MJS Move</title>
+    <meta name="description" content="MJS Move — covoiturage interne de la Manufacture Joaillière Suisse : trouvez un trajet, proposez vos places, partagez les frais." />
+    <meta name="theme-color" content="#F7F5F1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="format-detection" content="telephone=no" />
+
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="MJS Move" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="application-name" content="MJS Move" />
+    <meta name="robots" content="noindex, nofollow" />
+
+    <style>
+      /* Pré-chargement : fond ivoire + emblème avant l'exécution de JS */
+      html, body { margin: 0; background: #f7f5f1; }
+      #boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+      #boot svg { width: 56px; height: 56px; }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div id="boot" aria-hidden="true">
+        <svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#D70215"/><path d="M50 21 C52.2 40.5 59.5 47.8 79 50 C59.5 52.2 52.2 59.5 50 79 C47.8 59.5 40.5 52.2 21 50 C40.5 47.8 47.8 40.5 50 21 Z" fill="#fff"/></svg>
+      </div>
+    </div>
+    <noscript>MJS Move nécessite JavaScript.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
