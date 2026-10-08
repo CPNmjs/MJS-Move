@@ -20,33 +20,53 @@ export const authService: AuthService = {
       unsubUser?.();
       unsubUser = null;
     };
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearRetry = () => {
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = null;
+    };
     const unsubAuth = onAuthStateChanged(auth, (fbUser) => {
       stopUser();
+      clearRetry();
       if (!fbUser) {
         cb(null);
         return;
       }
-      unsubUser = onSnapshot(
-        docRef(COL.users, fbUser.uid),
-        (snap) => {
-          if (!snap.exists()) {
-            if (signUpInProgress || snap.metadata.fromCache) return; // attendre l'écriture / le serveur
-            console.error('[auth] Document users/%s absent : session fermée.', fbUser.uid);
+      // Juste après createUser/signIn, Firestore peut encore utiliser l'ancien jeton (déconnecté) :
+      // le listener échoue en permission-denied. On réessaie quelques fois avant d'abandonner.
+      const listen = (attempt: number) => {
+        unsubUser = onSnapshot(
+          docRef(COL.users, fbUser.uid),
+          (snap) => {
+            if (!snap.exists()) {
+              if (signUpInProgress || snap.metadata.fromCache) return; // attendre l'écriture / le serveur
+              console.error('[auth] Document users/%s absent : session fermée.', fbUser.uid);
+              cb(null);
+              void fbSignOut(auth);
+              return;
+            }
+            // Compte en attente de validation (active=false) : émis tel quel, l'UI affiche l'écran d'attente.
+            // Les Security Rules lui interdisent toute autre lecture que son propre profil.
+            cb(toUserPrivate(snap));
+          },
+          (err) => {
+            const code = (err as { code?: string }).code;
+            if (code === 'permission-denied' && attempt < 4 && auth.currentUser?.uid === fbUser.uid) {
+              retryTimer = setTimeout(() => {
+                retryTimer = null;
+                if (auth.currentUser?.uid === fbUser.uid) listen(attempt + 1);
+              }, 400 * (attempt + 1));
+              return;
+            }
+            console.error('[auth] Lecture du profil impossible', err);
             cb(null);
-            void fbSignOut(auth);
-            return;
-          }
-          // Compte en attente de validation (active=false) : émis tel quel, l'UI affiche l'écran d'attente.
-          // Les Security Rules lui interdisent toute autre lecture que son propre profil.
-          cb(toUserPrivate(snap));
-        },
-        (err) => {
-          console.error('[auth] Lecture du profil impossible', err);
-          cb(null);
-        },
-      );
+          },
+        );
+      };
+      listen(0);
     });
     return () => {
+      clearRetry();
       stopUser();
       unsubAuth();
     };

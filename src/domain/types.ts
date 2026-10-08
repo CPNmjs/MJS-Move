@@ -79,6 +79,12 @@ export interface AppSettings {
   rounding: RoundingRule;
   includeParking: boolean; // activation/désactivation de certains coûts
   includeToll: boolean;
+  /**
+   * Plafond (anti-fraude) du coût ANNUEL de parking pris en compte dans le calcul, en centimes.
+   * null = pas de plafond. Champ absent dans un document existant → lu comme null.
+   * Appliqué aux NOUVEAUX trajets (snapshot) ; vérifié par les Security Rules à la publication.
+   */
+  maxAnnualParkingCostCents: number | null;
   updatedAt: Date;
   updatedBy: string;
 }
@@ -89,7 +95,13 @@ export type RideStatus = 'OPEN' | 'COMPLETED' | 'CANCELLED';
 export interface RideSnapshot {
   fuelPriceUsedCents: number;
   workingDaysUsed: number;
+  /** Coût annuel de parking RETENU, APRÈS plafonnement éventuel (`AppSettings.maxAnnualParkingCostCents`). */
   annualParkingCostUsedCents: number;
+  /**
+   * true si le coût déclaré par le conducteur dépassait le plafond MJS et a été ramené au plafond.
+   * Snapshots antérieurs (champ absent) → lu comme false.
+   */
+  parkingCapApplied: boolean;
   consumptionUsed: number;
   roadDistanceKm: number;
   tollUsedCents: number;
@@ -168,6 +180,75 @@ export interface Payment {
   createdAt: Date;
   receivedAt: Date | null;
   cancelledAt: Date | null;
+}
+
+/**
+ * Collection `conversations/{conversationId}` avec conversationId = `${rideId}_${passengerId}`
+ * (même clé que le booking : une conversation par trajet et par passager).
+ * Lisible/écrivable uniquement par les 2 participants (pas d'accès ADMIN : messages privés).
+ * Créée par le passager (depuis la fiche trajet, avant ou après sa demande) ou par le conducteur
+ * si un booking existe pour ce passager.
+ */
+export interface Conversation {
+  id: string;
+  rideId: string;
+  driverId: string;
+  passengerId: string;
+  participantIds: [string, string]; // [driverId, passengerId] — pour `array-contains`
+  driverName: string; // "Prénom N." dénormalisé
+  passengerName: string;
+  rideLabel: string; // ex. "Saint-Julien → MJS"
+  rideDepartureAt: Date;
+  lastMessageText: string | null; // aperçu (≤ 120 car.) ; "📍 Point de rendez-vous" pour un MEETING_POINT
+  lastMessageAt: Date | null;
+  lastSenderId: string | null;
+  /** Dernière lecture par participant (uid -> date) ; non lu = lastMessageAt > lastReadAt[uid] et lastSenderId != uid. */
+  lastReadAt: Record<string, Date | null>;
+  /**
+   * Négociation du point de RDV. Proposition en attente de réponse : la DERNIÈRE carte MEETING_POINT envoyée
+   * (une nouvelle proposition, de l'un ou l'autre, remplace la précédente). null si aucune proposition en cours.
+   * Absent sur les anciens docs → null.
+   */
+  pendingMeetingPoint: { messageId: string; proposedBy: string } | null;
+  /** Point de RDV convenu (copie figée de la proposition acceptée). Reste en place tant qu'aucun autre n'est accepté. */
+  agreedMeetingPoint: AgreedMeetingPoint | null;
+  createdAt: Date;
+}
+
+export interface MeetingPointDetails {
+  label: string;
+  location: GeoPoint; // coordonnées NON arrondies, visibles des 2 participants seulement
+  at: Date | null; // heure de RDV facultative
+}
+
+export interface AgreedMeetingPoint extends MeetingPointDetails {
+  messageId: string; // carte MEETING_POINT acceptée
+  proposedBy: string;
+  acceptedBy: string; // l'autre participant (jamais le proposant)
+  agreedAt: Date;
+}
+
+/**
+ * - TEXT : message libre.
+ * - MEETING_POINT : proposition (ou contre-proposition si `refMessageId` pointe la proposition précédente).
+ * - MEETING_POINT_ACCEPTED : message système créé par celui qui accepte ; `refMessageId` = carte acceptée.
+ */
+export type MessageKind = 'TEXT' | 'MEETING_POINT' | 'MEETING_POINT_ACCEPTED';
+
+/** Statut d'affichage d'une carte MEETING_POINT, dérivé de la conversation (les messages restent immuables). */
+export type MeetingPointStatus = 'PENDING' | 'ACCEPTED' | 'SUPERSEDED';
+
+/** Sous-collection `conversations/{id}/messages/{messageId}` — immuable (ni update ni delete). */
+export interface ChatMessage {
+  id: string;
+  senderId: string;
+  kind: MessageKind;
+  text: string; // 1..1000 caractères (TEXT) ; note facultative 0..300 (MEETING_POINT) ; vide (MEETING_POINT_ACCEPTED)
+  /** MEETING_POINT : lieu proposé ; MEETING_POINT_ACCEPTED : copie du lieu accepté ; sinon null. */
+  meetingPoint: MeetingPointDetails | null;
+  /** Contre-proposition / acceptation : id de la carte MEETING_POINT visée ; sinon null. Absent → null. */
+  refMessageId: string | null;
+  createdAt: Date;
 }
 
 export type AuditAction =

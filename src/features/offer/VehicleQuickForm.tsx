@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import type { VehicleProfile } from '@/domain/types';
 import { profileService } from '@/services';
 import { Button, ButtonLink, Card, Icon, MoneyField, NumberField, useToast } from '@/ui';
+import { ParkingCapHint } from '@/features/profile/ParkingCapHint';
+import { useParkingCap } from '@/features/profile/useParkingCap';
 
 export interface VehicleQuickFormProps {
   vehicle: VehicleProfile;
@@ -18,6 +20,7 @@ export function VehicleQuickForm({ vehicle, onSaved }: VehicleQuickFormProps) {
   const [consumption, setConsumption] = useState<number | null>(vehicle.consumptionLPer100);
   const [maxPassengers, setMaxPassengers] = useState<number | null>(vehicle.maxPassengers);
   const [parking, setParking] = useState<number | null>(vehicle.annualParkingCostCents);
+  const parkingCap = useParkingCap();
   const [saving, setSaving] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
@@ -72,7 +75,10 @@ export function VehicleQuickForm({ vehicle, onSaved }: VehicleQuickFormProps) {
         />
         <div className="grid gap-4 sm:grid-cols-2">
           <NumberField label="Places passagers" value={maxPassengers} onChange={setMaxPassengers} min={1} max={8} stepper />
-          <MoneyField label="Parking annuel" valueCents={parking} onChangeCents={setParking} minCents={0} hint="Facultatif" />
+          <div>
+            <MoneyField label="Parking annuel" valueCents={parking} onChangeCents={setParking} minCents={0} hint="Facultatif" />
+            <ParkingCapHint capCents={parkingCap} valueCents={parking} />
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 pt-2">
           <Button type="submit" loading={saving} leftIcon="check">

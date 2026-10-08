@@ -7,7 +7,11 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useCurrentUser } from '@/app/session';
 import { formatDate, formatMoney, plural } from '@/domain/format';
-import { bookingService, paymentService, rideService } from '@/services';
+import { bookingService, isUnread, paymentService, rideService } from '@/services';
+import { interlocutorOf } from '@/features/messages/chatModel';
+import { useConversations } from '@/features/messages/conversationsContext';
+import { nextTripMeetingSummary } from '@/features/messages/meetingPointModel';
+import { useAgreedMeetingPoints } from '@/features/messages/useAgreedMeetingPoints';
 import {
   Badge,
   ButtonLink,
@@ -26,11 +30,22 @@ import { LoadErrorState, OfflineNotice } from '@/features/rides/feedback';
 import { addDaysToDayKey, endOfParisDay } from '@/features/rides/searchPeriod';
 import { useAsyncData } from '@/features/rides/useAsyncData';
 import { toDayKey } from '@/domain/recurrence';
-import { greeting, isDriverUser, pickNearbyRides, pickNextTrip, relativeDeparture, type NextTrip } from './homeModel';
+import { greeting, isDriverUser, meetingPassengerIds, pickNearbyRides, pickNextTrip, relativeDeparture, type NextTrip } from './homeModel';
 
 const NEARBY_DAYS = 7;
 
-function NextTripBlock({ trip }: { trip: NextTrip }) {
+/** « RDV 07:05 · lieu » sous la carte du prochain trajet (si un point est convenu). */
+function MeetingLine({ text }: { text: string | null }) {
+  if (!text) return null;
+  return (
+    <p className="flex items-center gap-1.5 text-sm font-medium text-success-ink">
+      <Icon name="map-pin" size={15} className="shrink-0" />
+      <span className="min-w-0 break-words">{text}</span>
+    </p>
+  );
+}
+
+function NextTripBlock({ trip, meeting }: { trip: NextTrip; meeting: string | null }) {
   const when = relativeDeparture(trip.ride.departureAt);
   if (trip.role === 'driver') {
     return (
@@ -42,6 +57,7 @@ function NextTripBlock({ trip }: { trip: NextTrip }) {
           <span className="text-sm text-muted">Départ {when}</span>
         </div>
         <RideCard ride={trip.ride} perspective="driver" to={`/my-rides/${trip.ride.id}`} />
+        <MeetingLine text={meeting} />
       </div>
     );
   }
@@ -54,6 +70,7 @@ function NextTripBlock({ trip }: { trip: NextTrip }) {
         <span className="text-sm text-muted">Départ {when}</span>
       </div>
       <RideCard ride={trip.ride} bookingStatus={trip.booking.status} to={`/rides/${trip.ride.id}`} />
+      <MeetingLine text={meeting} />
     </div>
   );
 }
@@ -63,6 +80,9 @@ export default function HomePage() {
   const [now] = useState(() => new Date());
 
   const hasVehicle = (user.vehicle?.consumptionLPer100 ?? 0) > 0;
+  const inbox = useConversations();
+  const unread = inbox.unread;
+  const firstUnread = unread > 0 ? (inbox.items.find((c) => isUnread(c, user.id)) ?? null) : null;
 
   const next = useAsyncData(async () => {
     const [asPassenger, asDriver] = await Promise.all([
@@ -71,6 +91,17 @@ export default function HomePage() {
     ]);
     return { trip: pickNextTrip(asPassenger, asDriver.items), drivesUpcoming: asDriver.items.length > 0 };
   }, [user.id]);
+
+  // Point(s) de RDV convenu(s) du prochain trajet : moi (passager) ou passagers confirmés (conducteur).
+  const trip = next.data?.trip ?? null;
+  const driverRideId = trip?.role === 'driver' ? trip.ride.id : null;
+  const driverBookings = useAsyncData(
+    async () => (driverRideId ? bookingService.listBookingsForRide(driverRideId) : []),
+    [driverRideId],
+  );
+  const meetingIds = meetingPassengerIds(trip, user.id, driverBookings.data);
+  const meetings = useAgreedMeetingPoints(trip?.ride.id ?? null, meetingIds);
+  const meetingText = nextTripMeetingSummary(meetingIds.map((id) => meetings.points.get(id)));
 
   // Trajets déjà publiés (passés) : seulement utile si aucun véhicule n'est renseigné.
   const pastDriven = useAsyncData(
@@ -123,6 +154,29 @@ export default function HomePage() {
       <OfflineNotice />
 
       <div className="flex flex-col gap-8">
+        {unread > 0 && (
+          <Link
+            to={unread === 1 && firstUnread ? `/messages/${encodeURIComponent(firstUnread.id)}` : '/messages'}
+            className={cn(cardClasses({ padding: 'sm', interactive: true }), 'flex items-center gap-3')}
+          >
+            <span className="relative inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-brand-soft text-brand-ink">
+              <Icon name="mail" size={20} />
+              <span className="absolute -right-1 -top-1 size-3 rounded-full bg-brand ring-2 ring-surface" aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium text-ink">
+                {unread} {plural(unread, 'nouveau message', 'nouveaux messages')}
+              </span>
+              <span className="block truncate text-sm text-muted">
+                {firstUnread
+                  ? `De ${interlocutorOf(firstUnread, user.id).name} · ${firstUnread.rideLabel}${unread > 1 ? ` et ${unread - 1} ${plural(unread - 1, 'autre conversation', 'autres conversations')}` : ''}`
+                  : 'Ouvrez la messagerie pour les lire.'}
+              </span>
+            </span>
+            <Icon name="chevron-right" size={18} className="text-muted" />
+          </Link>
+        )}
+
         <div className="grid gap-4 lg:grid-cols-3">
           {/* Prochain trajet */}
           <section className="lg:col-span-2" aria-labelledby="next-trip-title">
@@ -134,7 +188,7 @@ export default function HomePage() {
             ) : next.error && next.data === undefined ? (
               <LoadErrorState error={next.error} onRetry={next.reload} />
             ) : next.data?.trip ? (
-              <NextTripBlock trip={next.data.trip} />
+              <NextTripBlock trip={next.data.trip} meeting={meetingText} />
             ) : (
               <EmptyState
                 icon="calendar"

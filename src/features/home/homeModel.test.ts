@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeBooking, makeRide } from '@/domain/pricing/testFixtures';
 import type { RideSearchResult } from '@/services/contracts';
-import { greeting, isDriverUser, pickNearbyRides, pickNextTrip, relativeDeparture } from './homeModel';
+import { greeting, isDriverUser, meetingPassengerIds, pickNearbyRides, pickNextTrip, relativeDeparture } from './homeModel';
 
 describe('isDriverUser', () => {
   it('passager sans véhicule ni trajet → false', () => {
@@ -92,5 +92,25 @@ describe('relativeDeparture', () => {
     expect(relativeDeparture(new Date('2026-10-08T06:00:00Z'), NOW)).toBe('demain');
     expect(relativeDeparture(new Date('2026-10-11T06:00:00Z'), NOW)).toBe('dans 4 jours');
     expect(relativeDeparture(new Date('2026-10-07T07:00:00Z'), NOW)).toBe('maintenant');
+  });
+});
+
+describe('meetingPassengerIds', () => {
+  const ride = makeRide({ id: 'r' });
+  it('aucun trajet → aucun passager', () => {
+    expect(meetingPassengerIds(null, 'me', undefined)).toEqual([]);
+  });
+  it('passager → moi', () => {
+    expect(meetingPassengerIds({ role: 'passenger', ride, booking: makeBooking('b') }, 'me', undefined)).toEqual(['me']);
+  });
+  it('conducteur → passagers confirmés seulement (vide tant que non chargé)', () => {
+    const trip = { role: 'driver' as const, ride };
+    expect(meetingPassengerIds(trip, 'me', undefined)).toEqual([]);
+    const bookings = [
+      makeBooking('a', { status: 'CONFIRMED', passengerId: 'pa' }),
+      makeBooking('b', { status: 'PENDING', passengerId: 'pb' }),
+      makeBooking('c', { status: 'CONFIRMED', passengerId: 'pc' }),
+    ];
+    expect(meetingPassengerIds(trip, 'me', bookings)).toEqual(['pa', 'pc']);
   });
 });

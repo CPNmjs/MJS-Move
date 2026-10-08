@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import type { RideSnapshot, RoundingRule } from '@/domain/types';
 import { formatFuelPrice, formatMoney, plural } from '@/domain/format';
 import { cn } from './cn';
@@ -45,12 +45,26 @@ function inferInclusions(s: RideSnapshot): { parking: boolean; toll: boolean } {
   return { parking: !(s.parkingDailyCostCents === 0 && s.annualParkingCostUsedCents > 0), toll: true };
 }
 
-function Row({ label, detail, value, muted }: { label: string; detail?: string; value: string; muted?: boolean }) {
+function Row({
+  label,
+  detail,
+  note,
+  value,
+  muted,
+}: {
+  label: string;
+  detail?: string;
+  /** Mention complémentaire sous le détail (ex. plafond MJS du parking). */
+  note?: ReactNode;
+  value: string;
+  muted?: boolean;
+}) {
   return (
     <div className="flex items-baseline justify-between gap-4 py-2">
       <dt className="min-w-0">
         <span className={cn('text-sm', muted ? 'text-muted' : 'text-ink-soft')}>{label}</span>
         {detail && <span className="block text-xs text-muted">{detail}</span>}
+        {note}
       </dt>
       <dd className={cn('shrink-0 text-sm tabular', muted ? 'text-muted line-through' : 'font-medium text-ink')}>{value}</dd>
     </div>
@@ -106,6 +120,14 @@ export function PriceSummary({
               : s.annualParkingCostUsedCents > 0
                 ? `${formatMoney(s.annualParkingCostUsedCents)} / an ÷ ${s.workingDaysUsed} jours travaillés`
                 : 'Aucun coût de parking déclaré'
+          }
+          note={
+            parkingOn && s.parkingCapApplied ? (
+              <span className="mt-0.5 flex items-center gap-1 text-xs text-info-ink">
+                <Icon name="info" size={13} className="shrink-0" />
+                Parking plafonné à {formatMoney(s.annualParkingCostUsedCents)}/an (règle MJS)
+              </span>
+            ) : undefined
           }
           value={formatMoney(s.parkingDailyCostCents)}
           muted={!parkingOn}

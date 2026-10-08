@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AppSettings, VehicleProfile } from '../types';
-import { buildRideSnapshot, getSnapshotWarnings, withUpdatedToll, type RideSnapshotInput } from './index';
+import { applyParkingCap, buildRideSnapshot, getSnapshotWarnings, withUpdatedToll, type RideSnapshotInput } from './index';
 import { settingsFixture } from './testFixtures';
 
 const vehicle: VehicleProfile = {
@@ -27,6 +27,7 @@ describe('buildRideSnapshot (§18)', () => {
       fuelPriceUsedCents: 200,
       workingDaysUsed: 228,
       annualParkingCostUsedCents: 120_000,
+      parkingCapApplied: false,
       consumptionUsed: 6.5,
       roadDistanceKm: 32,
       tollUsedCents: 250,
@@ -142,6 +143,73 @@ describe('getSnapshotWarnings', () => {
         }),
       ),
     ).toEqual([]);
+  });
+});
+
+describe('plafond anti-fraude du parking annuel', () => {
+  const capped = (cap: number | null, annual: number | null = 120_000, includeParking = true) =>
+    input({
+      settings: { ...settingsFixture, maxAnnualParkingCostCents: cap, includeParking },
+      vehicle: { ...vehicle, annualParkingCostCents: annual },
+    });
+
+  it('cap null → aucun plafond', () => {
+    const snap = buildRideSnapshot(capped(null, 5_000_000));
+    expect(snap.annualParkingCostUsedCents).toBe(5_000_000);
+    expect(snap.parkingCapApplied).toBe(false);
+    expect(getSnapshotWarnings(capped(null, 5_000_000))).toEqual([]);
+  });
+
+  it('parking sous le plafond → inchangé', () => {
+    const snap = buildRideSnapshot(capped(240_000));
+    expect(snap.annualParkingCostUsedCents).toBe(120_000);
+    expect(snap.parkingDailyCostCents).toBe(526);
+    expect(snap.parkingCapApplied).toBe(false);
+    expect(getSnapshotWarnings(capped(240_000))).toEqual([]);
+  });
+
+  it('parking égal au plafond → non plafonné', () => {
+    const snap = buildRideSnapshot(capped(120_000));
+    expect(snap.annualParkingCostUsedCents).toBe(120_000);
+    expect(snap.parkingCapApplied).toBe(false);
+  });
+
+  it('parking au-dessus du plafond → ramené au plafond', () => {
+    const snap = buildRideSnapshot(capped(240_000, 5_000_000));
+    expect(snap.annualParkingCostUsedCents).toBe(240_000);
+    expect(snap.parkingDailyCostCents).toBe(1053); // 240 000 / 228 = 1052,63
+    expect(snap.parkingCapApplied).toBe(true);
+    expect(snap.calculatedTripCostCents).toBe(416 + 1053 + 250);
+    expect(getSnapshotWarnings(capped(240_000, 5_000_000))).toEqual(['PARKING_CAPPED']);
+  });
+
+  it('plafond à 0 → parking neutralisé', () => {
+    const snap = buildRideSnapshot(capped(0));
+    expect(snap.annualParkingCostUsedCents).toBe(0);
+    expect(snap.parkingDailyCostCents).toBe(0);
+    expect(snap.parkingCapApplied).toBe(true);
+    expect(snap.calculatedTripCostCents).toBe(416 + 250);
+  });
+
+  it('parking désactivé → montant retenu plafonné mais pas de mention ni d’avertissement', () => {
+    const snap = buildRideSnapshot(capped(240_000, 5_000_000, false));
+    expect(snap.annualParkingCostUsedCents).toBe(240_000);
+    expect(snap.parkingDailyCostCents).toBe(0);
+    expect(snap.parkingCapApplied).toBe(false);
+    expect(getSnapshotWarnings(capped(240_000, 5_000_000, false))).toEqual([]);
+  });
+
+  it('parking manquant + plafond → PARKING_MISSING seulement', () => {
+    expect(getSnapshotWarnings(capped(240_000, null))).toEqual(['PARKING_MISSING']);
+    expect(buildRideSnapshot(capped(240_000, null)).parkingCapApplied).toBe(false);
+  });
+
+  it('applyParkingCap : valeurs limites', () => {
+    expect(applyParkingCap(null, 100)).toEqual({ usedCents: 0, capped: false });
+    expect(applyParkingCap(500, undefined)).toEqual({ usedCents: 500, capped: false });
+    expect(applyParkingCap(500, Number.NaN)).toEqual({ usedCents: 500, capped: false });
+    expect(applyParkingCap(500, -10)).toEqual({ usedCents: 0, capped: true });
+    expect(applyParkingCap(500, 499)).toEqual({ usedCents: 499, capped: true });
   });
 });
 

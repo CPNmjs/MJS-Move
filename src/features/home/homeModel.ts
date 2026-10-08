@@ -36,6 +36,16 @@ export function pickNextTrip(
 }
 
 /**
+ * Passagers dont on affiche le point de RDV convenu sur la carte « Prochain trajet » :
+ * moi (passager), ou les passagers CONFIRMÉS du trajet (conducteur ; liste vide tant qu'elle n'est pas chargée).
+ */
+export function meetingPassengerIds(trip: NextTrip | null, myId: string, driverBookings: ReadonlyArray<Booking> | undefined): string[] {
+  if (!trip) return [];
+  if (trip.role === 'passenger') return [myId];
+  return (driverBookings ?? []).filter((b) => b.status === 'CONFIRMED').map((b) => b.passengerId);
+}
+
+/**
  * L'utilisateur est-il conducteur ? (consommation renseignée, trajet déjà publié, ou demandes en
  * attente sur ses trajets). Conditionne l'affichage du bloc « Demandes à traiter » de l'accueil.
  */

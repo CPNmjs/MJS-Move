@@ -13,3 +13,4 @@ export { rideService, rideLabel, MAX_SEATS, MAX_OCCURRENCES } from './rides';
 export { bookingService } from './bookings';
 export { paymentService } from './payments';
 export { adminService, CO2_KG_PER_KM } from './admin';
+export { chatService, TEXT_MAX as CHAT_TEXT_MAX, NOTE_MAX as CHAT_NOTE_MAX, MEETING_POINT_PREVIEW } from './chat';

@@ -106,7 +106,12 @@ Prérequis : `firebase-admin` (devDependency, installé par `npm ci`).
    # Variante : adresse française géocodée via l'IGN (vérifier le résultat affiché)
    node scripts/seed-settings.mjs --project mjs-move-prod --mjs-address "<adresse postale en France>"
    ```
-   Options : `--force` (écrase un document existant), `--dry-run` (affiche sans écrire).
+   Options : `--force` (écrase un document existant), `--dry-run` (affiche sans écrire), `--max-parking <CHF>` (plafond anti-fraude du coût annuel de parking pris en compte ; défaut **2400** CHF/an, `none` = aucun plafond).
+   Projet **déjà initialisé** (document existant, rien n'est écrasé sans `--force`) : pour ajouter / modifier uniquement le plafond du parking (merge, audit `SETTINGS_UPDATED`) :
+   ```powershell
+   node scripts/seed-settings.mjs --project mjs-move-dev --set-max-parking 2400   # "none" pour le retirer
+   ```
+   Le plafond reste ensuite modifiable dans *Administration → Paramètres tarifaires*.
 4. S'inscrire normalement dans l'application avec son e-mail professionnel. Comme tout nouveau compte, il est créé **inactif** et l'application affiche l'écran « compte en attente de validation ».
 5. Bootstraper ce premier compte (aucun ADMIN n'existe encore pour le valider) :
    ```powershell

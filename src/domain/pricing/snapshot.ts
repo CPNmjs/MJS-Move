@@ -1,5 +1,6 @@
 import type { AppSettings, RideSnapshot, VehicleProfile } from '../types';
 import {
+  applyParkingCap,
   calculateFuelCost,
   calculateParkingDailyCost,
   calculateTripCost,
@@ -20,6 +21,7 @@ export type SnapshotSettings = Pick<
   | 'rounding'
   | 'includeParking'
   | 'includeToll'
+  | 'maxAnnualParkingCostCents'
 >;
 
 export interface RideSnapshotInput {
@@ -32,11 +34,20 @@ export interface RideSnapshotInput {
   tollCents: number;
 }
 
-export type SnapshotWarning = 'CONSUMPTION_MISSING' | 'PARKING_MISSING';
+export type SnapshotWarning = 'CONSUMPTION_MISSING' | 'PARKING_MISSING' | 'PARKING_CAPPED';
+
+/** Le plafond MJS du parking réduit-il le coût retenu ? (uniquement si le parking est inclus). */
+function isParkingCapped(input: Pick<RideSnapshotInput, 'settings' | 'vehicle'>): boolean {
+  return (
+    input.settings.includeParking &&
+    applyParkingCap(input.vehicle.annualParkingCostCents, input.settings.maxAnnualParkingCostCents).capped
+  );
+}
 
 /**
  * Avertissements à afficher avant publication (données manquantes remplacées par 0
  * dans le snapshot). `PARKING_MISSING` n'est levé que si le parking est inclus par l'admin.
+ * `PARKING_CAPPED` : le coût annuel déclaré dépasse le plafond MJS (parking inclus) et sera ramené au plafond.
  */
 export function getSnapshotWarnings(input: Pick<RideSnapshotInput, 'settings' | 'vehicle'>): SnapshotWarning[] {
   const warnings: SnapshotWarning[] = [];
@@ -44,6 +55,7 @@ export function getSnapshotWarnings(input: Pick<RideSnapshotInput, 'settings' | 
   if (input.settings.includeParking && safePositive(input.vehicle.annualParkingCostCents) === 0) {
     warnings.push('PARKING_MISSING');
   }
+  if (isParkingCapped(input)) warnings.push('PARKING_CAPPED');
   return warnings;
 }
 
@@ -55,14 +67,19 @@ export function getSnapshotWarnings(input: Pick<RideSnapshotInput, 'settings' | 
  * - consommation / parking manquants (null) → 0 (voir {@link getSnapshotWarnings}) ;
  * - `parkingDailyCostCents` et `tollUsedCents` sont les montants **appliqués** : 0 si
  *   `includeParking` / `includeToll` est désactivé ;
- * - invariant : `calculatedTripCostCents = fuelCostCents + parkingDailyCostCents + tollUsedCents`.
+ * - invariant : `calculatedTripCostCents = fuelCostCents + parkingDailyCostCents + tollUsedCents` ;
+ * - plafond anti-fraude : `annualParkingCostUsedCents = min(parking déclaré, settings.maxAnnualParkingCostCents)`
+ *   (toujours appliqué, même parking exclu, pour rester conforme aux Security Rules) ; `parkingCapApplied`
+ *   n'est vrai que si le plafond a réduit un parking effectivement INCLUS dans le coût.
  *
  * @returns un objet gelé (`Object.freeze`).
  */
 export function buildRideSnapshot(input: RideSnapshotInput): RideSnapshot {
   const { settings, vehicle } = input;
   const consumptionUsed = safePositive(vehicle.consumptionLPer100);
-  const annualParkingCostUsedCents = roundToCent(safePositive(vehicle.annualParkingCostCents));
+  const parking = applyParkingCap(vehicle.annualParkingCostCents, settings.maxAnnualParkingCostCents);
+  const annualParkingCostUsedCents = parking.usedCents;
+  const parkingCapApplied = settings.includeParking && parking.capped;
   const fuelPriceUsedCents = safePositive(settings.fuelPricePerLiterCents);
   const roadDistanceKm = safePositive(input.roadDistanceKm);
   const workingDaysUsed = computeWorkingDays(settings);
@@ -85,6 +102,7 @@ export function buildRideSnapshot(input: RideSnapshotInput): RideSnapshot {
     fuelPriceUsedCents,
     workingDaysUsed,
     annualParkingCostUsedCents,
+    parkingCapApplied,
     consumptionUsed,
     roadDistanceKm,
     tollUsedCents,

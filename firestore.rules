@@ -127,11 +127,44 @@ service cloud.firestore {
     }
 
     // ================================================================== rides
+    // [parking-cap] Plafond anti-fraude du parking annuel (appSettings/global.maxAnnualParkingCostCents).
+    function settingsPath() { return /databases/$(database)/documents/appSettings/global; }
+    function globalSettings() { return get(settingsPath()).data; }
+    /** Plafond en vigueur (centimes) ou null si aucun plafond / paramètres absents. */
+    function parkingCap() {
+      return exists(settingsPath()) ? globalSettings().get('maxAnnualParkingCostCents', null) : null;
+    }
+    /** Jours travaillés de référence des paramètres courants (même formule que computeWorkingDays). */
+    function settingsWorkingDays(st) {
+      return st.workingDaysMode == 'MANUAL'
+        ? st.workingDaysManual
+        : st.weeksPerYear * st.daysPerWeek - (st.vacationWeeks * st.daysPerWeek + st.extraDaysOff);
+    }
+    /** Part journalière ≤ plafond ÷ jours, arrondie au centime supérieur (tolérance d'arrondi ≤ 1 centime). */
+    function dailyWithinCap(daily, cap, days) {
+      return days <= 0 || daily <= math.ceil(cap / (days * 1.0));
+    }
+    /**
+     * Si un plafond est fixé : coût annuel retenu ≤ plafond, et part journalière ≤ plafond ÷ jours travaillés
+     * (ceux du snapshot ET ceux des paramètres courants, pour empêcher un workingDaysUsed artificiellement bas).
+     */
+    function parkingWithinCap(s) {
+      let cap = parkingCap();
+      return !(cap is number) || (
+        s.annualParkingCostUsedCents <= cap
+        && (s.workingDaysUsed > 0 || s.parkingDailyCostCents == 0)
+        && dailyWithinCap(s.parkingDailyCostCents, cap, s.workingDaysUsed)
+        && dailyWithinCap(s.parkingDailyCostCents, cap, settingsWorkingDays(globalSettings()))
+      );
+    }
+
     function validSnapshot(s) {
       return s is map
         && s.keys().hasOnly(['fuelPriceUsedCents', 'workingDaysUsed', 'annualParkingCostUsedCents', 'consumptionUsed',
              'roadDistanceKm', 'tollUsedCents', 'fuelCostCents', 'parkingDailyCostCents', 'calculatedTripCostCents',
-             'rounding', 'distanceSource'])
+             'rounding', 'distanceSource', 'parkingCapApplied'])
+        // parkingCapApplied : facultatif (snapshots antérieurs au plafond), booléen sinon.
+        && s.get('parkingCapApplied', false) is bool
         && s.keys().hasAll(['fuelPriceUsedCents', 'workingDaysUsed', 'annualParkingCostUsedCents', 'consumptionUsed',
              'roadDistanceKm', 'tollUsedCents', 'fuelCostCents', 'parkingDailyCostCents', 'calculatedTripCostCents',
              'rounding', 'distanceSource'])
@@ -164,6 +197,7 @@ service cloud.firestore {
         && d.seatsTotal is int && d.seatsTotal >= 1 && d.seatsTotal <= 8
         && d.seatsTaken == 0 && d.pendingCount == 0
         && validSnapshot(d.snapshot)
+        && parkingWithinCap(d.snapshot)
         && d.status == 'OPEN'
         && isStrOrNull(d.recurrenceGroupId, 64)
         && d.finalShares == null && d.completedAt == null && d.cancelledAt == null
@@ -179,9 +213,12 @@ service cloud.firestore {
       let before = resource.data;
       let after = request.resource.data;
       return before.driverId == uid() && before.status == 'OPEN' && (
-        // Modification du péage (snapshot recalculé, seuls péage et total changent)
+        // Modification du péage (snapshot recalculé, seuls péage et total changent). Les champs parking ne
+        // pouvant pas changer, le plafond en vigueur n'est pas re-vérifié (le snapshot publié reste figé) ;
+        // parkingCapApplied peut seulement être matérialisé (absent → false) sur un snapshot ancien.
         (changedKeys().hasOnly(['snapshot'])
-          && after.snapshot.diff(before.snapshot).affectedKeys().hasOnly(['tollUsedCents', 'calculatedTripCostCents'])
+          && after.snapshot.diff(before.snapshot).affectedKeys().hasOnly(['tollUsedCents', 'calculatedTripCostCents', 'parkingCapApplied'])
+          && after.snapshot.get('parkingCapApplied', false) == before.snapshot.get('parkingCapApplied', false)
           && validSnapshot(after.snapshot))
         // Acceptation / refus (compteurs maintenus en transaction, cf. règles bookings)
         || (changedKeys().hasOnly(['seatsTaken', 'pendingCount']) && countersValid(after))
@@ -374,8 +411,12 @@ service cloud.firestore {
     function validSettings(d) {
       return d.keys().hasOnly(['mjsAddress', 'fuelPricePerLiterCents', 'weeksPerYear', 'daysPerWeek', 'vacationWeeks',
              'extraDaysOff', 'workingDaysMode', 'workingDaysManual', 'rounding', 'includeParking', 'includeToll',
-             'updatedAt', 'updatedBy'])
+             'maxAnnualParkingCostCents', 'updatedAt', 'updatedBy'])
         && validAddress(d.mjsAddress)
+        // [parking-cap] plafond du parking annuel : entier ≥ 0 (centimes) ou null (pas de plafond) ; absent = null.
+        && (d.get('maxAnnualParkingCostCents', null) == null
+          || (d.maxAnnualParkingCostCents is int && d.maxAnnualParkingCostCents >= 0
+            && d.maxAnnualParkingCostCents <= 100000000))
         && d.fuelPricePerLiterCents is number && d.fuelPricePerLiterCents > 0 && d.fuelPricePerLiterCents <= 2000
         && d.weeksPerYear is number && d.weeksPerYear >= 1 && d.weeksPerYear <= 53
         && d.daysPerWeek is number && d.daysPerWeek >= 1 && d.daysPerWeek <= 7
@@ -410,6 +451,199 @@ service cloud.firestore {
         && isNonEmptyStr(request.resource.data.targetId, 200)
         && request.resource.data.details is map && request.resource.data.details.size() <= 20;
       allow update, delete: if false;
+    }
+
+    // ========================================================== conversations
+    // Messagerie trajet (owner : backend-chat). conversationId = `${rideId}_${passengerId}`.
+    // Strictement privée : les 2 participants, compte actif. AUCUN accès ADMIN.
+    function convPath(id) { return /databases/$(database)/documents/conversations/$(id); }
+    function messagePath(convId, mid) { return /databases/$(database)/documents/conversations/$(convId)/messages/$(mid); }
+    function isConvParticipant(convId) { return uid() in get(convPath(convId)).data.participantIds; }
+    function rideIdOfConv(convId) { return convId.split('_')[0]; }
+
+    function validConversationCreate(convId) {
+      let d = request.resource.data;
+      let ride = get(ridePath(d.rideId)).data;
+      let keys = ['rideId', 'driverId', 'passengerId', 'participantIds', 'driverName', 'passengerName', 'rideLabel',
+                  'rideDepartureAt', 'lastMessageText', 'lastMessageAt', 'lastSenderId', 'lastMessageId',
+                  'lastReadAt', 'createdAt'];
+      return d.keys().hasOnly(keys.concat(['pendingMeetingPoint', 'agreedMeetingPoint'])) && d.keys().hasAll(keys)
+        // Négociation du point de RDV : aucune proposition ni accord à la création (champs facultatifs, null).
+        && d.get('pendingMeetingPoint', null) == null && d.get('agreedMeetingPoint', null) == null
+        && d.rideId is string && d.driverId is string && d.passengerId is string
+        && convId == d.rideId + '_' + d.passengerId
+        && d.driverId != d.passengerId
+        && ride.driverId == d.driverId
+        && d.participantIds == [d.driverId, d.passengerId]
+        && isNonEmptyStr(d.driverName, 80) && isNonEmptyStr(d.passengerName, 80) && isNonEmptyStr(d.rideLabel, 300)
+        && d.rideDepartureAt == ride.departureAt
+        && d.lastMessageText == null && d.lastSenderId == null && d.lastMessageId == null
+        // lastMessageAt = createdAt : la conversation vide reste visible dans la boîte (orderBy lastMessageAt).
+        && d.lastMessageAt == request.time && d.createdAt == request.time
+        && d.lastReadAt is map && d.lastReadAt.size() == 2
+        && d.lastReadAt.keys().hasOnly([d.driverId, d.passengerId])
+        && d.lastReadAt[d.driverId] == null && d.lastReadAt[d.passengerId] == null
+        && (
+          // Passager : sur un trajet OPEN qui n'est pas le sien.
+          (uid() == d.passengerId && ride.status == 'OPEN')
+          // Conducteur : uniquement avec un passager ayant une réservation (quel que soit son statut).
+          || (uid() == d.driverId && exists(bookingPath(d.rideId + '_' + d.passengerId)))
+        );
+    }
+
+    /** Nouveau message : la conversation pointe vers un message créé dans le MÊME batch, par l'expéditeur. */
+    function newMessageUpdate(convId) {
+      let after = request.resource.data;
+      return after.lastSenderId == uid()
+        && after.lastMessageAt == request.time
+        && isNonEmptyStr(after.lastMessageText, 120)
+        && after.lastMessageId is string
+        && !exists(messagePath(convId, after.lastMessageId))
+        && existsAfter(messagePath(convId, after.lastMessageId))
+        && getAfter(messagePath(convId, after.lastMessageId)).data.senderId == uid();
+    }
+
+    function convUpdate(convId) {
+      let before = resource.data;
+      let after = request.resource.data;
+      let keys = changedKeys();
+      return uid() in before.participantIds
+        && keys.hasOnly(['lastMessageText', 'lastMessageAt', 'lastSenderId', 'lastMessageId', 'lastReadAt',
+                         'pendingMeetingPoint', 'agreedMeetingPoint'])
+        // lastReadAt : uniquement sa propre clé, à l'heure serveur.
+        && (!('lastReadAt' in keys)
+          || (after.lastReadAt is map
+            && after.lastReadAt.diff(before.lastReadAt).affectedKeys().hasOnly([uid()])
+            && after.lastReadAt[uid()] == request.time))
+        && (!keys.hasAny(['lastMessageText', 'lastMessageAt', 'lastSenderId', 'lastMessageId']) || newMessageUpdate(convId))
+        && meetingPointUpdate(convId, keys);
+    }
+
+    // --- Négociation du point de RDV. Anciens docs sans ces champs : absent == null.
+    function pendingOf(data) { return data.get('pendingMeetingPoint', null); }
+    function agreedOf(data) { return data.get('agreedMeetingPoint', null); }
+
+    function meetingPointUpdate(convId, keys) {
+      return !keys.hasAny(['pendingMeetingPoint', 'agreedMeetingPoint'])
+        || ('agreedMeetingPoint' in keys && validAcceptance(convId, keys))
+        || (!('agreedMeetingPoint' in keys) && validProposal(convId, keys));
+    }
+
+    /** (Contre-)proposition : la carte MEETING_POINT créée dans ce batch, par moi, devient la proposition en attente. */
+    function validProposal(convId, keys) {
+      let p = pendingOf(request.resource.data);
+      return p is map
+        && p.keys().hasOnly(['messageId', 'proposedBy']) && p.keys().hasAll(['messageId', 'proposedBy'])
+        && p.proposedBy == uid()
+        // lastMessageId modifié ⇒ newMessageUpdate : message nouveau, existant après le batch, senderId == uid.
+        && 'lastMessageId' in keys
+        && p.messageId == request.resource.data.lastMessageId
+        && getAfter(messagePath(convId, p.messageId)).data.kind == 'MEETING_POINT';
+    }
+
+    /**
+     * Acceptation : uniquement la proposition EN ATTENTE de l'AUTRE participant ; copie figée identique à la carte ;
+     * proposition en attente remise à null ; message MEETING_POINT_ACCEPTED de moi, référant la carte, dans le batch.
+     */
+    function validAcceptance(convId, keys) {
+      let prev = pendingOf(resource.data);
+      let after = request.resource.data;
+      let a = agreedOf(after);
+      return prev != null
+        && a is map
+        && a.keys().hasOnly(['label', 'location', 'at', 'messageId', 'proposedBy', 'acceptedBy', 'agreedAt'])
+        && a.keys().hasAll(['label', 'location', 'at', 'messageId', 'proposedBy', 'acceptedBy', 'agreedAt'])
+        && a.messageId == prev.messageId
+        && prev.proposedBy != uid()
+        && a.proposedBy == prev.proposedBy
+        && a.acceptedBy == uid()
+        && a.agreedAt == request.time
+        && 'pendingMeetingPoint' in keys && after.get('pendingMeetingPoint', 'absent') == null
+        && 'lastMessageId' in keys
+        && agreedMatchesCard(a, get(messagePath(convId, a.messageId)).data)
+        && isAcceptAck(getAfter(messagePath(convId, after.lastMessageId)).data, a.messageId);
+    }
+
+    function agreedMatchesCard(a, card) {
+      return card.kind == 'MEETING_POINT' && card.senderId == a.proposedBy
+        && a.label == card.meetingPoint.label
+        && a.location == card.meetingPoint.location
+        && a.at == card.meetingPoint.at;
+    }
+
+    function isAcceptAck(m, cardId) {
+      return m.kind == 'MEETING_POINT_ACCEPTED' && m.senderId == uid() && m.get('refMessageId', null) == cardId;
+    }
+
+    /** refMessageId d'une contre-proposition : facultatif ; sinon une carte MEETING_POINT de cette conversation. */
+    function validCounterRef(convId, refId) {
+      return refId == null
+        || (refId is string && refId.size() > 0 && refId.size() <= 128
+          && exists(messagePath(convId, refId))
+          && get(messagePath(convId, refId)).data.kind == 'MEETING_POINT');
+    }
+
+    /** Message d'acceptation : l'accord a été posé dans ce batch, par moi, sur la carte refId, avec le même lieu. */
+    function acceptedInBatch(a, refId, mp) {
+      return a != null
+        && a.messageId == refId && a.acceptedBy == uid() && a.agreedAt == request.time
+        && mp.label == a.label && mp.location == a.location && mp.at == a.at;
+    }
+
+    function validMessage(convId, messageId) {
+      let d = request.resource.data;
+      let convAfter = getAfter(convPath(convId)).data;
+      let refId = d.get('refMessageId', null);
+      return d.keys().hasOnly(['senderId', 'kind', 'text', 'meetingPoint', 'refMessageId', 'createdAt'])
+        && d.keys().hasAll(['senderId', 'kind', 'text', 'meetingPoint', 'createdAt'])
+        && d.senderId == uid()
+        && d.createdAt == request.time
+        && d.text is string
+        && (
+          (d.kind == 'TEXT' && d.text.size() <= 1000 && d.text.trim().size() > 0 && d.meetingPoint == null
+            && refId == null)
+          // Proposition : devient la proposition en attente (remplace la précédente) dans le même batch.
+          || (d.kind == 'MEETING_POINT' && d.text.size() <= 300 && validMeetingPoint(d.meetingPoint)
+            && validCounterRef(convId, refId)
+            && pendingOf(convAfter) == {'messageId': messageId, 'proposedBy': uid()})
+          || (d.kind == 'MEETING_POINT_ACCEPTED' && d.text == '' && validMeetingPoint(d.meetingPoint)
+            && refId is string
+            && acceptedInBatch(agreedOf(convAfter), refId, d.meetingPoint))
+        )
+        // Couplage avec la mise à jour de la conversation dans le même batch (aperçu de la boîte de réception).
+        && convAfter.lastMessageId == messageId
+        && convAfter.lastSenderId == uid()
+        && convAfter.lastMessageAt == request.time;
+    }
+
+    function validMeetingPoint(p) {
+      return p is map
+        && p.keys().hasOnly(['label', 'location', 'at']) && p.keys().hasAll(['label', 'location', 'at'])
+        && isNonEmptyStr(p.label, 200)
+        && validPoint(p.location) && p.location.keys().hasOnly(['lat', 'lng'])
+        && (p.at == null || p.at is timestamp);
+    }
+
+    match /conversations/{conversationId} {
+      // resource == null : lecture d'un id déterministe inexistant (ouverture idempotente en transaction),
+      // limitée à SES propres ids (passager) ou aux trajets dont on est le conducteur → pas de sondage d'existence.
+      allow get: if isActive() && (
+        (resource == null && (conversationId == rideIdOfConv(conversationId) + '_' + uid()
+          || get(ridePath(rideIdOfConv(conversationId))).data.driverId == uid()))
+        || (resource != null && uid() in resource.data.participantIds)
+      );
+      // Requêtes : obligatoirement filtrées par participantIds array-contains uid.
+      allow list: if isActive() && uid() in resource.data.participantIds;
+      allow create: if isActive() && validConversationCreate(conversationId);
+      allow update: if isActive() && convUpdate(conversationId);
+      allow delete: if false;
+
+      // Messages immuables.
+      match /messages/{messageId} {
+        allow read: if isActive() && isConvParticipant(conversationId);
+        allow create: if isActive() && isConvParticipant(conversationId) && validMessage(conversationId, messageId);
+        allow update, delete: if false;
+      }
     }
   }
 }

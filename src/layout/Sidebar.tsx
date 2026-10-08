@@ -11,6 +11,8 @@ export interface SidebarProps {
   pendingCount?: number;
   /** Comptes en attente de validation (ADMIN) — badge sur « Utilisateurs ». */
   pendingUsersCount?: number;
+  /** Conversations non lues — badge sur « Messages ». */
+  unreadCount?: number;
 }
 
 function NavLinkItem({ item, active, badge, badgeLabel = ['demande en attente', 'demandes en attente'] }: { item: NavItem; active: boolean; badge?: number; badgeLabel?: [string, string] }) {
@@ -52,7 +54,7 @@ function NavLinkItem({ item, active, badge, badgeLabel = ['demande en attente', 
 }
 
 /** Barre latérale desktop (≥ lg) : logo, navigation, administration (ADMIN), carte utilisateur + déconnexion. */
-export function Sidebar({ user, pendingCount = 0, pendingUsersCount = 0 }: SidebarProps) {
+export function Sidebar({ user, pendingCount = 0, pendingUsersCount = 0, unreadCount = 0 }: SidebarProps) {
   const { pathname } = useLocation();
   const toast = useToast();
   const [askLogout, setAskLogout] = useState(false);
@@ -70,7 +72,12 @@ export function Sidebar({ user, pendingCount = 0, pendingUsersCount = 0 }: Sideb
         <ul className="space-y-0.5">
           {DESKTOP_NAV.map((item) => (
             <li key={item.to}>
-              <NavLinkItem item={item} active={isActive(item, pathname)} badge={item.showPending ? pendingCount : undefined} />
+              <NavLinkItem
+                item={item}
+                active={isActive(item, pathname)}
+                badge={item.showPending ? pendingCount : item.showUnread ? unreadCount : undefined}
+                badgeLabel={item.showUnread ? ['conversation non lue', 'conversations non lues'] : undefined}
+              />
             </li>
           ))}
         </ul>

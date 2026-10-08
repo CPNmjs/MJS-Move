@@ -13,6 +13,7 @@ import {
   Card,
   EmptyState,
   Icon,
+  MoneyField,
   NumberField,
   PageHeader,
   SegmentedControl,
@@ -24,6 +25,7 @@ import {
   draftFromSettings,
   EXAMPLE_TRIP,
   isFieldModified,
+  MAX_PARKING_CAP_CENTS,
   previewExample,
   previewWorkingDays,
   ROUNDING_LABEL,
@@ -292,6 +294,44 @@ export default function AdminSettingsPage() {
               <Toggle ariaLabel="Inclure le parking" checked={draft.includeParking} onChange={(v) => set('includeParking', v)} />
             </AdminSettingField>
             <AdminSettingField
+              title="Plafond du parking annuel"
+              description={
+                <>
+                  Anti-fraude : coût annuel de parking maximal pris en compte, quel que soit le montant déclaré par le conducteur.
+                  S’applique aux <strong className="font-medium text-ink">nouveaux</strong> trajets ; les trajets déjà publiés gardent
+                  leur calcul figé.
+                </>
+              }
+              currentValue={saved.maxAnnualParkingCostCents === null ? 'aucun plafond' : `${formatMoney(saved.maxAnnualParkingCostCents)}/an`}
+              modified={mod('maxAnnualParkingCostCents')}
+              computed={
+                preview.maxParkingDailyCents !== null ? (
+                  <>Part journalière maximale : {formatMoney(preview.maxParkingDailyCents)} ({preview.workingDays} jours travaillés)</>
+                ) : undefined
+              }
+            >
+              <div className="space-y-3">
+                <Toggle
+                  label="Aucun plafond"
+                  checked={!draft.parkingCapEnabled}
+                  onChange={(none) => set('parkingCapEnabled', !none)}
+                />
+                {draft.parkingCapEnabled && (
+                  <MoneyField
+                    label="Plafond du parking annuel"
+                    hideLabel
+                    placeholder="2400"
+                    minCents={0}
+                    maxCents={MAX_PARKING_CAP_CENTS}
+                    valueCents={draft.maxAnnualParkingCostCents}
+                    onChangeCents={(v) => set('maxAnnualParkingCostCents', v)}
+                    error={errors.maxAnnualParkingCostCents}
+                    hint="Montant par an, en CHF."
+                  />
+                )}
+              </div>
+            </AdminSettingField>
+            <AdminSettingField
               title="Inclure le péage"
               description="Ajoute au coût du trajet le péage saisi par le conducteur."
               currentValue={saved.includeToll ? 'inclus' : 'non inclus'}
@@ -312,6 +352,9 @@ export default function AdminSettingsPage() {
             <dl className="mt-4 space-y-2 text-sm">
               <PreviewRow label="Jours travaillés" value={`${preview.workingDays} jours`} />
               <PreviewRow label="Carburant" value={formatMoney(preview.fuelCents)} />
+              {draft.includeParking && preview.parkingCapped && (
+                <PreviewRow label="Parking annuel retenu" value={`${formatMoney(preview.parkingAnnualUsedCents)} (plafonné)`} />
+              )}
               <PreviewRow label="Parking / jour" value={draft.includeParking ? formatMoney(preview.parkingDailyCents) : 'non inclus'} />
               <PreviewRow label="Péage" value={draft.includeToll ? formatMoney(preview.tollCents) : 'non inclus'} />
               <div className="flex items-baseline justify-between gap-3 border-t border-line pt-2">
@@ -326,6 +369,13 @@ export default function AdminSettingsPage() {
               ))}
             </dl>
             <p className="mt-3 text-xs text-muted">Coefficient de distance 1, arrondi « {lowerFirst(ROUNDING_LABEL[draft.rounding])} ».</p>
+            {draft.includeParking && (
+              <p className="mt-1 text-xs text-muted">
+                {preview.parkingCapCents === null
+                  ? 'Aucun plafond : le parking déclaré par le conducteur est retenu tel quel.'
+                  : `Parking plafonné à ${formatMoney(preview.parkingCapCents)}/an : un conducteur qui déclare davantage est ramené à ce montant (part journalière max ${formatMoney(preview.maxParkingDailyCents ?? 0)}).`}
+              </p>
+            )}
           </Card>
 
           <Card>

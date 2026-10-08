@@ -18,6 +18,7 @@ export const settingsFixture: AppSettings = {
   rounding: 'CENT',
   includeParking: true,
   includeToll: true,
+  maxAnnualParkingCostCents: null,
   updatedAt: new Date('2026-01-01T00:00:00Z'),
   updatedBy: 'admin',
 };
@@ -27,6 +28,7 @@ export function makeSnapshot(overrides: Partial<RideSnapshot> = {}): RideSnapsho
     fuelPriceUsedCents: 200,
     workingDaysUsed: 228,
     annualParkingCostUsedCents: 120_000,
+    parkingCapApplied: false,
     consumptionUsed: 6.5,
     roadDistanceKm: 32,
     tollUsedCents: 250,

@@ -8,8 +8,9 @@ export {
   computeWorkingDays,
   calculateParkingDailyCost,
   calculateTripCost,
+  applyParkingCap,
 } from './costs';
-export type { TripCostInput, WorkingDaysSettings } from './costs';
+export type { ParkingCapResult, TripCostInput, WorkingDaysSettings } from './costs';
 export {
   calculatePassengerCoefficient,
   calculatePassengerShare,

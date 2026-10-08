@@ -136,8 +136,11 @@ export function RideCard({
           </span>
         )}
         {ride.recurrenceGroupId && (
-          <span className="inline-flex items-center gap-1 text-xs text-muted" title="Trajet récurrent">
-            <Icon name="repeat" size={14} />
+          <span className="inline-flex items-center gap-1 text-xs text-muted">
+            {/* Infobulle visuelle seulement (aria-hidden) ; le nom accessible vient du seul texte sr-only — pas de doublon. */}
+            <span title="Trajet récurrent" aria-hidden>
+              <Icon name="repeat" size={14} />
+            </span>
             <span className="sr-only">Trajet récurrent</span>
           </span>
         )}

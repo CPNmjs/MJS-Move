@@ -450,7 +450,7 @@ export function Recap({ state, occurrences, onEdit }: { state: OfferState; occur
   );
 }
 
-const WARNING_TEXT: Record<SnapshotWarning, string> = {
+const WARNING_TEXT: Record<Exclude<SnapshotWarning, 'PARKING_CAPPED'>, string> = {
   CONSUMPTION_MISSING: 'La consommation de votre véhicule n’est pas renseignée : le carburant est compté à 0.',
   PARKING_MISSING: 'Aucun coût annuel de parking n’est renseigné : la part de parking est comptée à 0.',
 };
@@ -467,14 +467,23 @@ export function SummaryStep({
     <div className="space-y-4">
       <StepIntro title="Résumé" text="Vérifiez le détail du coût : ces paramètres seront figés à la publication." />
       <Recap state={state} occurrences={occurrences} onEdit={(step) => dispatch({ type: 'goTo', step })} />
-      {warnings.map((w) => (
-        <Notice key={w} tone="warning">
-          {WARNING_TEXT[w]}{' '}
-          <Link to="/profile" className="font-semibold underline underline-offset-2">
-            Compléter mon profil
-          </Link>
-        </Notice>
-      ))}
+      {warnings.map((w) =>
+        w === 'PARKING_CAPPED' ? (
+          snapshot?.parkingCapApplied ? (
+            <Notice key={w} tone="info">
+              Parking plafonné à {formatMoney(snapshot.annualParkingCostUsedCents)}/an (règle MJS) : votre coût de parking déclaré
+              dépasse le plafond fixé par MJS, le calcul retient le plafond.
+            </Notice>
+          ) : null
+        ) : (
+          <Notice key={w} tone="warning">
+            {WARNING_TEXT[w]}{' '}
+            <Link to="/profile" className="font-semibold underline underline-offset-2">
+              Compléter mon profil
+            </Link>
+          </Notice>
+        ),
+      )}
       {snapshot && settings ? (
         <PriceSummary
           snapshot={snapshot}

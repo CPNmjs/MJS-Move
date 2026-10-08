@@ -10,6 +10,8 @@ export interface NavItem {
   primary?: boolean;
   /** Affiche le compteur de demandes en attente. */
   showPending?: boolean;
+  /** Affiche le compteur de conversations non lues. */
+  showUnread?: boolean;
 }
 
 /** Navigation basse mobile (§33) — 5 entrées. */
@@ -27,6 +29,7 @@ export const DESKTOP_NAV: NavItem[] = [
   { to: '/rides', label: 'Trouver un trajet', icon: 'search', match: ['/rides'] },
   { to: '/offer', label: 'Proposer un trajet', icon: 'plus', primary: true },
   { to: '/my-rides', label: 'Mes trajets', icon: 'car', match: ['/my-rides'], showPending: true },
+  { to: '/messages', label: 'Messages', icon: 'mail', match: ['/messages'], showUnread: true },
   { to: '/payments', label: 'Paiements', icon: 'wallet' },
   { to: '/profile', label: 'Profil', icon: 'user' },
 ];

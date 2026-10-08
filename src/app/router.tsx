@@ -24,6 +24,7 @@ const OfferRidePage = page(() => import('@/features/offer/OfferRidePage'));
 const MyRidesPage = page(() => import('@/features/my-rides/MyRidesPage'));
 const MyRideDetailPage = page(() => import('@/features/my-rides/MyRideDetailPage'));
 const PaymentsPage = page(() => import('@/features/payments/PaymentsPage'));
+const MessagesPage = page(() => import('@/features/messages/MessagesPage'));
 const ProfilePage = page(() => import('@/features/profile/ProfilePage'));
 const AdminDashboardPage = page(() => import('@/features/admin/AdminDashboardPage'));
 const AdminUsersPage = page(() => import('@/features/admin/AdminUsersPage'));
@@ -73,6 +74,8 @@ const routes: RouteObject[] = [
                   { path: '/my-rides', element: <MyRidesPage /> },
                   { path: '/my-rides/:rideId', element: <MyRideDetailPage /> },
                   { path: '/payments', element: <PaymentsPage /> },
+                  { path: '/messages', element: <MessagesPage /> },
+                  { path: '/messages/:conversationId', element: <MessagesPage /> },
                   { path: '/profile', element: <ProfilePage /> },
                   {
                     path: '/admin',

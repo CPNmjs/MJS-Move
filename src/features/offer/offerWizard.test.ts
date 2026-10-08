@@ -27,7 +27,17 @@ const NOW = new Date('2026-10-07T08:00:00Z');
 
 const SETTINGS: Pick<
   AppSettings,
-  'fuelPricePerLiterCents' | 'weeksPerYear' | 'daysPerWeek' | 'vacationWeeks' | 'extraDaysOff' | 'workingDaysMode' | 'workingDaysManual' | 'rounding' | 'includeParking' | 'includeToll'
+  | 'fuelPricePerLiterCents'
+  | 'weeksPerYear'
+  | 'daysPerWeek'
+  | 'vacationWeeks'
+  | 'extraDaysOff'
+  | 'workingDaysMode'
+  | 'workingDaysManual'
+  | 'rounding'
+  | 'includeParking'
+  | 'includeToll'
+  | 'maxAnnualParkingCostCents'
 > = {
   fuelPricePerLiterCents: 200,
   weeksPerYear: 52,
@@ -39,6 +49,7 @@ const SETTINGS: Pick<
   rounding: 'CENT',
   includeParking: true,
   includeToll: true,
+  maxAnnualParkingCostCents: 240_000,
 };
 
 function init(overrides: Partial<Parameters<typeof createInitialOfferState>[0]> = {}): OfferState {
@@ -235,6 +246,14 @@ describe('résumé et brouillon', () => {
     expect(snap?.parkingDailyCostCents).toBe(526);
     expect(snap?.tollUsedCents).toBe(250);
     expect(snap?.calculatedTripCostCents).toBe(1192);
+  });
+  it('plafonne le parking déclaré au-delà du plafond MJS', () => {
+    const vehicle = { consumptionLPer100: 6.5, annualParkingCostCents: 5_000_000 };
+    const snap = previewSnapshot(complete(), SETTINGS, vehicle);
+    expect(snap?.annualParkingCostUsedCents).toBe(240_000);
+    expect(snap?.parkingCapApplied).toBe(true);
+    expect(snap?.parkingDailyCostCents).toBe(1053);
+    expect(snapshotWarnings(SETTINGS, vehicle)).toEqual(['PARKING_CAPPED']);
   });
   it('signale le parking manquant', () => {
     expect(snapshotWarnings(SETTINGS, { consumptionLPer100: 6.5, annualParkingCostCents: null })).toEqual(['PARKING_MISSING']);

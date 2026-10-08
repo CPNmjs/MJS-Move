@@ -28,6 +28,12 @@ export const settingsService: SettingsService = {
     for (const [k, v] of Object.entries(patch)) if (v !== undefined) clean[k] = v;
     if (Object.keys(clean).length === 0) return;
     await guard(async () => {
+      // Plafond du parking (anti-fraude) : l'audit trace l'ancienne ET la nouvelle valeur.
+      let previousCap: number | null | undefined;
+      if ('maxAnnualParkingCostCents' in clean) {
+        const current = await getDoc(docRef(COL.appSettings, SETTINGS_DOC_ID));
+        previousCap = current.exists() ? toSettings(current).maxAnnualParkingCostCents : null;
+      }
       const batch = writeBatch(db);
       batch.update(docRef(COL.appSettings, SETTINGS_DOC_ID), {
         ...clean,
@@ -41,6 +47,7 @@ export const settingsService: SettingsService = {
             ? v
             : JSON.stringify(v).slice(0, 300);
       }
+      if (previousCap !== undefined) details.previousMaxAnnualParkingCostCents = previousCap;
       appendAudit(batch, { action: 'SETTINGS_UPDATED', actorId: uid, targetId: SETTINGS_DOC_ID, details });
       await batch.commit();
     });

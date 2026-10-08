@@ -9,6 +9,11 @@ import type {
   AppSettings,
   AuditLog,
   Booking,
+  AgreedMeetingPoint,
+  ChatMessage,
+  Conversation,
+  GeoPoint,
+  MeetingPointStatus,
   Payment,
   PublicProfile,
   Ride,
@@ -140,6 +145,70 @@ export interface AdminService {
     co2SavedKg: number; // indicateur RSE indicatif
   }>;
   listAuditLogs(params: { cursor?: unknown }): Promise<Page<AuditLog>>;
+}
+
+export interface ChatService {
+  /**
+   * Ouvre (crée si besoin, idempotent) la conversation d'un trajet.
+   * - Passager : `openConversation(rideId)` → conversation `${rideId}_${uid}` (trajet OPEN, pas son propre trajet).
+   * - Conducteur : `openConversation(rideId, passengerId)` → exige un booking existant pour ce passager.
+   * Renvoie l'id de conversation.
+   */
+  openConversation(rideId: string, passengerId?: string): Promise<string>;
+  getConversation(conversationId: string): Promise<Conversation | null>;
+  /** Boîte de réception temps réel (≤ 30 plus récentes, triées par lastMessageAt desc). Renvoie l'unsubscribe. */
+  watchMyConversations(cb: (items: Conversation[]) => void, onError?: (e: AppError) => void): () => void;
+  /** Messages temps réel d'une conversation (les 100 derniers, ordre chronologique). Renvoie l'unsubscribe. */
+  watchMessages(conversationId: string, cb: (items: ChatMessage[]) => void, onError?: (e: AppError) => void): () => void;
+  /** Charge les messages plus anciens que `before` (pagination arrière, 50). */
+  loadOlderMessages(conversationId: string, before: Date): Promise<ChatMessage[]>;
+  sendText(conversationId: string, text: string): Promise<void>;
+  /**
+   * Propose (ou contre-propose si `refMessageId` = carte précédente) un point de RDV.
+   * Batch : message MEETING_POINT + conversation.pendingMeetingPoint = { messageId, proposedBy: uid } (+ lastMessage*).
+   */
+  sendMeetingPoint(
+    conversationId: string,
+    point: { label: string; location: GeoPoint; at: Date | null },
+    note?: string,
+    refMessageId?: string,
+  ): Promise<void>;
+  /**
+   * Accepte la proposition EN ATTENTE `messageId` (doit être = pendingMeetingPoint.messageId, proposée par l'AUTRE).
+   * Batch : message MEETING_POINT_ACCEPTED (refMessageId, copie du lieu) + conversation.agreedMeetingPoint (copie figée)
+   * + pendingMeetingPoint = null (+ lastMessage*). Erreur NOT_ALLOWED si plus en attente / sa propre proposition.
+   */
+  acceptMeetingPoint(conversationId: string, messageId: string): Promise<void>;
+  /**
+   * Point de RDV convenu pour un trajet (épinglage fiche trajet / accueil). Lecture directe de
+   * `conversations/${rideId}_${passengerId}` (passengerId par défaut = moi). null si pas de conversation ou pas d'accord.
+   */
+  getAgreedMeetingPoint(rideId: string, passengerId?: string): Promise<AgreedMeetingPoint | null>;
+  markRead(conversationId: string): Promise<void>;
+}
+
+/** Statut d'une carte MEETING_POINT (logique pure). */
+export function meetingPointStatus(c: Pick<Conversation, 'pendingMeetingPoint' | 'agreedMeetingPoint'>, messageId: string): MeetingPointStatus {
+  if (c.agreedMeetingPoint?.messageId === messageId) return 'ACCEPTED';
+  if (c.pendingMeetingPoint?.messageId === messageId) return 'PENDING';
+  return 'SUPERSEDED';
+}
+
+/** `uid` peut-il accepter la carte `messageId` ? (en attente ET proposée par l'autre) */
+export function canAcceptMeetingPoint(c: Pick<Conversation, 'pendingMeetingPoint'>, messageId: string, uid: string): boolean {
+  return c.pendingMeetingPoint?.messageId === messageId && c.pendingMeetingPoint.proposedBy !== uid;
+}
+
+/** Nb de conversations non lues pour `uid` (logique pure, partagée UI/services). */
+export function countUnread(items: Conversation[], uid: string): number {
+  return items.filter((c) => isUnread(c, uid)).length;
+}
+
+export function isUnread(c: Conversation, uid: string): boolean {
+  // lastSenderId null = conversation sans message (lastMessageAt = createdAt à la création) → jamais non lue.
+  if (!c.lastMessageAt || !c.lastSenderId || c.lastSenderId === uid) return false;
+  const read = c.lastReadAt[uid];
+  return !read || read.getTime() < c.lastMessageAt.getTime();
 }
 
 /** Erreur métier typée, à afficher via toast. */

@@ -26,6 +26,9 @@ import {
   useToast,
   type IconName,
 } from '@/ui';
+import { useOpenConversation } from '@/features/messages/useOpenConversation';
+import { RideMeetingPointCard } from '@/features/messages/RideMeetingPointCard';
+import { useAgreedMeetingPoints } from '@/features/messages/useAgreedMeetingPoints';
 import { InlineAlert, LoadErrorState, OfflineNotice } from './feedback';
 import {
   bookingErrorMessage,
@@ -84,6 +87,7 @@ export default function RideDetailPage() {
   const [justRequested, setJustRequested] = useState(false);
   const [askCancel, setAskCancel] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const chat = useOpenConversation();
 
   const detail = useAsyncData<DetailData>(async () => {
     const ride = await rideService.getRide(rideId);
@@ -91,6 +95,8 @@ export default function RideDetailPage() {
     const mine = await bookingService.listMyBookings({ upcoming: ride.departureAt.getTime() >= Date.now() });
     return { ride, booking: mine.find((b) => b.booking.rideId === ride.id)?.booking ?? null };
   }, [rideId, user.id]);
+  // Point de RDV convenu : chargé en parallèle du trajet (null toléré), mis à jour en direct via la boîte de réception.
+  const meeting = useAgreedMeetingPoints(rideId || null, [user.id]);
 
   const header = <PageHeader back="/rides" backLabel="Trajets" title="Détail du trajet" />;
 
@@ -136,6 +142,7 @@ export default function RideDetailPage() {
   const pricing = passengerPricing(ride, booking, user.homeAddress?.location ?? null);
   const left = seatsLeft(ride);
   const destName = ride.destination.isMjs ? 'MJS' : ride.destination.city || ride.destination.label;
+  const showMeeting = ride.status === 'OPEN' && (booking?.status === 'CONFIRMED' || booking?.status === 'PENDING');
 
   const request = async () => {
     setActionError(null);
@@ -280,6 +287,26 @@ export default function RideDetailPage() {
             shareCents={pricing.shareCents}
             shareKind={pricing.kind}
           />
+          {showMeeting ? (
+            <RideMeetingPointCard
+              point={meeting.points.get(user.id)}
+              withName={ride.driverName}
+              onDiscuss={() => void chat.open(ride.id)}
+              discussBusy={chat.busyKey === ride.id}
+              disabled={!online}
+            />
+          ) : ride.status === 'OPEN' && (
+            <Button
+              variant="secondary"
+              fullWidth
+              leftIcon={booking?.status === 'CONFIRMED' ? 'map-pin' : 'mail'}
+              loading={chat.busyKey === ride.id}
+              disabled={!online}
+              onClick={() => void chat.open(ride.id)}
+            >
+              {booking?.status === 'CONFIRMED' ? 'Discuter du point de rendez-vous' : 'Contacter le conducteur'}
+            </Button>
+          )}
           <PriceSummary
             snapshot={ride.snapshot}
             passengers={pricing.passengers}

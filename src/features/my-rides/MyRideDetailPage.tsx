@@ -29,6 +29,8 @@ import {
   useToast,
   type IconName,
 } from '@/ui';
+import { useOpenConversation } from '@/features/messages/useOpenConversation';
+import { useAgreedMeetingPoints } from '@/features/messages/useAgreedMeetingPoints';
 import { BookingRow } from './BookingRow';
 import { bookingShare, finalShareLines, groupBookings, isDepartureInFuture, isFull, rideActions } from './myRidesModel';
 
@@ -62,6 +64,7 @@ export default function MyRideDetailPage() {
   const [savingToll, setSavingToll] = useState(false);
   const [askCancel, setAskCancel] = useState(false);
   const [askComplete, setAskComplete] = useState(false);
+  const chat = useOpenConversation();
 
   const fetchAll = useCallback(
     () => Promise.all([rideService.getRide(rideId), bookingService.listBookingsForRide(rideId)]),
@@ -102,6 +105,9 @@ export default function MyRideDetailPage() {
   }, [fetchAll, apply, fail]);
 
   const groups = useMemo(() => groupBookings(bookings), [bookings]);
+  // Points de RDV convenus des passagers confirmés : lus en parallèle (null toléré), en direct via la boîte de réception.
+  const confirmedIds = useMemo(() => groups.confirmed.map((b) => b.passengerId), [groups]);
+  const meetings = useAgreedMeetingPoints(ride && ride.status !== 'COMPLETED' && ride.status !== 'CANCELLED' ? rideId : null, confirmedIds);
 
   if (ride === undefined) {
     if (loadError) {
@@ -317,6 +323,8 @@ export default function MyRideDetailPage() {
                         busy={busy?.bookingId === b.id ? busy.action : null}
                         onAccept={() => void decide(b, 'accept')}
                         onReject={() => void decide(b, 'reject')}
+                        onMessage={() => void chat.open(ride.id, b.passengerId)}
+                        messageBusy={chat.busyKey === b.passengerId}
                       />
                     ))}
                   </ul>
@@ -335,7 +343,15 @@ export default function MyRideDetailPage() {
                 <Card>
                   <ul className="divide-y divide-line">
                     {groups.confirmed.map((b) => (
-                      <BookingRow key={b.id} booking={b} share={bookingShare(ride, b)} />
+                      <BookingRow
+                        key={b.id}
+                        booking={b}
+                        share={bookingShare(ride, b)}
+                        onMessage={() => void chat.open(ride.id, b.passengerId)}
+                        messageBusy={chat.busyKey === b.passengerId}
+                        showMeetingPoint={ride.status !== 'CANCELLED'}
+                        meetingPoint={meetings.points.get(b.passengerId)}
+                      />
                     ))}
                   </ul>
                 </Card>

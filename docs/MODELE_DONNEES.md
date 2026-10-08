@@ -80,7 +80,7 @@ Lecture document par document (`get`) uniquement pour les utilisateurs non-admin
 | `seatsTotal` | int 1–8 | ≤ `vehicle.maxPassengers` si renseigné |
 | `seatsTaken` | int | nb de passagers CONFIRMED, maintenu **en transaction** ; rules : `seatsTaken <= seatsTotal` |
 | `pendingCount` | int | nb de demandes PENDING (badge conducteur) |
-| `snapshot` | `RideSnapshot` | paramètres figés à la publication (§18) : `fuelPriceUsedCents, workingDaysUsed, annualParkingCostUsedCents, consumptionUsed, roadDistanceKm, tollUsedCents, fuelCostCents, parkingDailyCostCents, calculatedTripCostCents, rounding, distanceSource`. Invariant vérifié par les rules : `calculatedTripCostCents = fuelCostCents + parkingDailyCostCents + tollUsedCents` |
+| `snapshot` | `RideSnapshot` | paramètres figés à la publication (§18) : `fuelPriceUsedCents, workingDaysUsed, annualParkingCostUsedCents, consumptionUsed, roadDistanceKm, tollUsedCents, fuelCostCents, parkingDailyCostCents, calculatedTripCostCents, rounding, distanceSource, parkingCapApplied`. Invariant vérifié par les rules : `calculatedTripCostCents = fuelCostCents + parkingDailyCostCents + tollUsedCents`. `annualParkingCostUsedCents` = coût annuel retenu **après** plafonnement (`min(parking déclaré, appSettings.maxAnnualParkingCostCents)`) ; `parkingCapApplied` (bool) = le plafond a réduit un parking inclus dans le coût — absent sur les snapshots antérieurs (lu `false`) |
 | `status` | `OPEN` → `COMPLETED` \| `CANCELLED` | |
 | `recurrenceGroupId` | string \| null | commun aux occurrences d'un trajet récurrent (max 60 par publication) |
 | `finalShares` | map `bookingId → cents` \| null | figé à la clôture, une entrée par passager confirmé |
@@ -131,7 +131,9 @@ Créé uniquement dans la transaction de clôture (booking CONFIRMED, trajet pas
 
 ## `appSettings/global` — paramètres (`AppSettings`)
 
-`mjsAddress` (initiale : Chemin du Pré-Fleuri 11, 1228 Plan-les-Ouates — lat 46.16647, lng 6.10758), `fuelPricePerLiterCents` (initial 200 = 2.00 CHF/L), `weeksPerYear` (52), `daysPerWeek` (5), `vacationWeeks` (6), `extraDaysOff` (2), `workingDaysMode` (`COMPUTED` | `MANUAL`), `workingDaysManual` (228), `rounding` (`CENT` | `FIVE_CENTS` | `TEN_CENTS` | `FIFTY_CENTS` ; initial `FIVE_CENTS` = 0.05 CHF, usage suisse), `includeParking`, `includeToll`, `updatedAt`, `updatedBy`.
+`mjsAddress` (initiale : Chemin du Pré-Fleuri 11, 1228 Plan-les-Ouates — lat 46.16647, lng 6.10758), `fuelPricePerLiterCents` (initial 200 = 2.00 CHF/L), `weeksPerYear` (52), `daysPerWeek` (5), `vacationWeeks` (6), `extraDaysOff` (2), `workingDaysMode` (`COMPUTED` | `MANUAL`), `workingDaysManual` (228), `rounding` (`CENT` | `FIVE_CENTS` | `TEN_CENTS` | `FIFTY_CENTS` ; initial `FIVE_CENTS` = 0.05 CHF, usage suisse), `includeParking`, `includeToll`, `maxAnnualParkingCostCents` (int ≥ 0 \| null ; initial 240000 = 2’400 CHF/an ; null ou champ absent = aucun plafond), `updatedAt`, `updatedBy`.
+
+`maxAnnualParkingCostCents` est un **plafond anti-fraude** : le coût annuel de parking déclaré par un conducteur (conservé tel quel dans `users/{uid}.vehicle`) est ramené à ce plafond dans le snapshot des **nouveaux** trajets ; les trajets déjà publiés gardent leur snapshot. Vérifié par les rules à la publication (voir SECURITE_FIRESTORE §3.1). Un document antérieur sans ce champ est lu comme « aucun plafond » ; pour l'ajouter sur un projet existant : `node scripts/seed-settings.mjs --project <id> --set-max-parking 2400`.
 
 Valeurs initiales écrites **uniquement** par `scripts/seed-settings.mjs` ; ensuite modifiables dans *Administration → Paramètres* (bornes vérifiées par les rules). Une modification n'affecte que les trajets publiés ensuite (snapshot).
 

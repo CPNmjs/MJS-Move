@@ -224,6 +224,11 @@ function toRounding(v: unknown): RoundingRule {
   return typeof v === 'string' && (ROUNDING_RULES as readonly string[]).includes(v) ? (v as RoundingRule) : 'CENT';
 }
 
+/** Plafond du parking annuel lu en base : entier ≥ 0, sinon null (pas de plafond). */
+export function toParkingCap(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null;
+}
+
 export function toSettings(snap: Snap): AppSettings {
   const d = snap.data() ?? {};
   const rounding = toRounding(d.rounding);
@@ -239,6 +244,8 @@ export function toSettings(snap: Snap): AppSettings {
     rounding,
     includeParking: d.includeParking !== false,
     includeToll: d.includeToll !== false,
+    // Champ absent (documents antérieurs au plafond) ou invalide → pas de plafond.
+    maxAnnualParkingCostCents: toParkingCap(d.maxAnnualParkingCostCents),
     updatedAt: toDate(d.updatedAt),
     updatedBy: str(d.updatedBy),
   };
@@ -251,6 +258,8 @@ function toSnapshot(v: unknown): RideSnapshot {
     fuelPriceUsedCents: num(r.fuelPriceUsedCents),
     workingDaysUsed: num(r.workingDaysUsed),
     annualParkingCostUsedCents: num(r.annualParkingCostUsedCents),
+    // Snapshots antérieurs au plafond (champ absent) → false.
+    parkingCapApplied: r.parkingCapApplied === true,
     consumptionUsed: num(r.consumptionUsed),
     roadDistanceKm: num(r.roadDistanceKm),
     tollUsedCents: num(r.tollUsedCents),

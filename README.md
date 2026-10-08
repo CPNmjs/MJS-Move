@@ -129,6 +129,8 @@ Tout nouveau compte est créé **inactif** et doit être validé par un ADMIN (*
 # appSettings/global — site MJS (Chemin du Pré-Fleuri 11, 1228 Plan-les-Ouates) en coordonnées,
 # car swisstopo ne référence pas le n° 11 ; devise CHF, arrondi par défaut aux 5 centimes
 node scripts/seed-settings.mjs --project mjs-move-prod --mjs-label "Chemin du Pré-Fleuri 11, 1228 Plan-les-Ouates" --mjs-city "Plan-les-Ouates" --mjs-postcode "1228" --mjs-lat 46.16647 --mjs-lng 6.10758
+# (plafond anti-fraude du parking annuel : 2400 CHF/an par défaut, --max-parking <CHF> | none)
+# projet déjà initialisé : ne régler que ce plafond (merge) → --set-max-parking 2400
 # ... s'inscrire dans l'application (écran « en attente de validation »), puis :
 node scripts/promote-admin.mjs --project mjs-move-prod --email prenom.nom@mjsuisse.ch    # role=ADMIN + active=true
 ```

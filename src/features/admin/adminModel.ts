@@ -3,6 +3,7 @@
  * Les calculs tarifaires sont délégués à `@/domain/pricing` (aucune formule ici).
  */
 import {
+  applyParkingCap,
   calculateFuelCost,
   calculateParkingDailyCost,
   calculatePassengerShare,
@@ -63,9 +64,22 @@ const DETAIL_LABEL: Record<string, string> = {
   rideId: 'Trajet',
   approved: 'Première validation',
   via: 'Source',
+  maxAnnualParkingCostCents: 'Plafond du parking annuel',
+  previousMaxAnnualParkingCostCents: 'Plafond précédent',
 };
 
-const CENTS_KEYS = new Set(['amountCents', 'fuelPricePerLiterCents', 'tollCents', 'tripCostCents', 'totalCents']);
+const CENTS_KEYS = new Set([
+  'amountCents',
+  'fuelPricePerLiterCents',
+  'tollCents',
+  'tripCostCents',
+  'totalCents',
+  'maxAnnualParkingCostCents',
+  'previousMaxAnnualParkingCostCents',
+]);
+
+/** Clés du plafond du parking : null = « aucun plafond ». */
+const PARKING_CAP_KEYS = new Set(['maxAnnualParkingCostCents', 'previousMaxAnnualParkingCostCents']);
 
 const STATUS_LABEL: Record<string, string> = {
   PENDING: 'en attente',
@@ -75,7 +89,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 function formatDetailValue(key: string, value: string | number | boolean | null): string {
-  if (value === null) return '—';
+  if (value === null) return PARKING_CAP_KEYS.has(key) ? 'aucun plafond' : '—';
   if (typeof value === 'boolean') {
     if (key === 'active') return value ? 'activé' : 'désactivé';
     return value ? 'oui' : 'non';
@@ -234,6 +248,19 @@ export function userAccountState(u: Pick<UserPrivate, 'active'> & Partial<Pick<U
   return u.approvedAt == null ? 'PENDING' : 'DISABLED';
 }
 
+/**
+ * « Nommer admin » n'est proposé que pour un compte ACTIF (ni en attente de validation, ni désactivé).
+ * Retirer le rôle reste toujours possible (voir {@link canDemoteFromAdmin}).
+ */
+export function canPromoteToAdmin(u: Pick<UserPrivate, 'active' | 'role'> & Partial<Pick<UserPrivate, 'approvedAt'>>): boolean {
+  return u.role !== 'ADMIN' && userAccountState(u) === 'ACTIVE';
+}
+
+/** « Retirer admin » : proposé pour tout administrateur, quel que soit l'état du compte. */
+export function canDemoteFromAdmin(u: Pick<UserPrivate, 'role'>): boolean {
+  return u.role === 'ADMIN';
+}
+
 /** Libellé du compteur de comptes en attente (« Aucun », « 1 compte », « 3 comptes »). */
 export function pendingUsersHint(n: number): string {
   if (n <= 0) return 'Aucun compte à valider';
@@ -295,9 +322,24 @@ export interface SettingsDraft {
   rounding: RoundingRule;
   includeParking: boolean;
   includeToll: boolean;
+  /** Plafond du parking annuel activé (interrupteur « Aucun plafond » = false). */
+  parkingCapEnabled: boolean;
+  /** Montant du plafond (centimes) saisi ; ignoré si `parkingCapEnabled` est faux. */
+  maxAnnualParkingCostCents: number | null;
 }
 
 export type SettingsKey = keyof SettingsDraft;
+
+/** Champs du brouillon qui décrivent ensemble `AppSettings.maxAnnualParkingCostCents`. */
+const PARKING_CAP_DRAFT_KEYS: ReadonlySet<SettingsKey> = new Set<SettingsKey>(['parkingCapEnabled', 'maxAnnualParkingCostCents']);
+
+/** Plafond maximal accepté (1’000’000 CHF/an) — garde-fou de saisie, cohérent avec les Security Rules. */
+export const MAX_PARKING_CAP_CENTS = 100_000_000;
+
+/** Plafond effectif du brouillon : null = aucun plafond (ou montant non saisi). */
+export function draftParkingCap(d: Pick<SettingsDraft, 'parkingCapEnabled' | 'maxAnnualParkingCostCents'>): number | null {
+  return d.parkingCapEnabled ? d.maxAnnualParkingCostCents : null;
+}
 export type EditableSettings = Omit<AppSettings, 'updatedAt' | 'updatedBy'>;
 
 export function draftFromSettings(s: AppSettings): SettingsDraft {
@@ -313,6 +355,8 @@ export function draftFromSettings(s: AppSettings): SettingsDraft {
     rounding: s.rounding,
     includeParking: s.includeParking,
     includeToll: s.includeToll,
+    parkingCapEnabled: s.maxAnnualParkingCostCents !== null,
+    maxAnnualParkingCostCents: s.maxAnnualParkingCostCents,
   };
 }
 
@@ -330,6 +374,11 @@ export function validateSettings(d: SettingsDraft): SettingsErrors {
   if (!isInt(d.daysPerWeek) || d.daysPerWeek < 1 || d.daysPerWeek > 7) e.daysPerWeek = 'Entre 1 et 7 jours.';
   if (!isInt(d.vacationWeeks) || d.vacationWeeks < 0 || d.vacationWeeks > 52) e.vacationWeeks = 'Entre 0 et 52 semaines.';
   if (!isInt(d.extraDaysOff) || d.extraDaysOff < 0 || d.extraDaysOff > 366) e.extraDaysOff = 'Entre 0 et 366 jours.';
+  if (
+    d.parkingCapEnabled &&
+    (!isInt(d.maxAnnualParkingCostCents) || d.maxAnnualParkingCostCents < 0 || d.maxAnnualParkingCostCents > MAX_PARKING_CAP_CENTS)
+  )
+    e.maxAnnualParkingCostCents = 'Saisissez un plafond entre 0 et 1’000’000 CHF par an, ou choisissez « Aucun plafond ».';
   if (d.workingDaysMode === 'MANUAL') {
     if (!isInt(d.workingDaysManual) || d.workingDaysManual < 1 || d.workingDaysManual > 366)
       e.workingDaysManual = 'Entre 1 et 366 jours.';
@@ -363,14 +412,22 @@ export function settingsPatch(saved: AppSettings, d: SettingsDraft): Partial<Edi
   const patch: Partial<EditableSettings> = {};
   const savedDraft = draftFromSettings(saved);
   for (const key of Object.keys(savedDraft) as SettingsKey[]) {
+    if (PARKING_CAP_DRAFT_KEYS.has(key)) continue;
     if (!isSameValue(savedDraft[key], d[key]) && d[key] !== null) {
       (patch as Record<string, unknown>)[key] = d[key];
     }
+  }
+  // Plafond du parking : null est une valeur légitime (« aucun plafond ») ; montant vide + plafond activé = ignoré
+  // (signalé par validateSettings).
+  const cap = draftParkingCap(d);
+  if (!(d.parkingCapEnabled && cap === null) && cap !== saved.maxAnnualParkingCostCents) {
+    patch.maxAnnualParkingCostCents = cap;
   }
   return patch;
 }
 
 export function isFieldModified(saved: AppSettings, d: SettingsDraft, key: SettingsKey): boolean {
+  if (PARKING_CAP_DRAFT_KEYS.has(key)) return draftParkingCap(d) !== saved.maxAnnualParkingCostCents || (d.parkingCapEnabled && d.maxAnnualParkingCostCents === null);
   return !isSameValue(draftFromSettings(saved)[key], d[key]);
 }
 
@@ -397,6 +454,13 @@ export interface ExamplePreview {
   parkingDailyCents: number;
   tollCents: number;
   tripCostCents: number;
+  /** Parking annuel retenu pour l'exemple, après plafonnement. */
+  parkingAnnualUsedCents: number;
+  /** Le plafond réduit-il le parking de l'exemple ? */
+  parkingCapped: boolean;
+  /** Plafond effectif (null = aucun) et part journalière maximale qui en découle. */
+  parkingCapCents: number | null;
+  maxParkingDailyCents: number | null;
   /** Participation exemple pour 1, 2 et 3 passagers confirmés, coefficient 1, avec l'arrondi choisi. */
   shares: Array<{ passengers: number; cents: number }>;
 }
@@ -405,7 +469,9 @@ export interface ExamplePreview {
 export function previewExample(d: SettingsDraft): ExamplePreview {
   const workingDays = previewWorkingDays(d);
   const fuelCents = calculateFuelCost(EXAMPLE_TRIP.roadDistanceKm, EXAMPLE_TRIP.consumptionLPer100, d.fuelPricePerLiterCents ?? 0);
-  const parkingRaw = calculateParkingDailyCost(EXAMPLE_TRIP.annualParkingCostCents, workingDays);
+  const parkingCapCents = draftParkingCap(d);
+  const parking = applyParkingCap(EXAMPLE_TRIP.annualParkingCostCents, parkingCapCents);
+  const parkingRaw = calculateParkingDailyCost(parking.usedCents, workingDays);
   const tripCostCents = calculateTripCost({
     fuelCostCents: fuelCents,
     parkingDailyCostCents: parkingRaw,
@@ -419,6 +485,10 @@ export function previewExample(d: SettingsDraft): ExamplePreview {
     parkingDailyCents: d.includeParking ? parkingRaw : 0,
     tollCents: d.includeToll ? EXAMPLE_TRIP.tollCents : 0,
     tripCostCents,
+    parkingAnnualUsedCents: parking.usedCents,
+    parkingCapped: d.includeParking && parking.capped,
+    parkingCapCents,
+    maxParkingDailyCents: parkingCapCents === null ? null : calculateParkingDailyCost(parkingCapCents, workingDays),
     shares: [1, 2, 3].map((n) => ({ passengers: n, cents: calculatePassengerShare(tripCostCents, n, 1, d.rounding) })),
   };
 }

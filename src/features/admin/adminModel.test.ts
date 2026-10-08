@@ -7,7 +7,9 @@ import {
   auditTargetLabel,
   auditUids,
   userAccountState,
+  canDemoteFromAdmin,
   canEditUser,
+  canPromoteToAdmin,
   pendingUsersHint,
   co2Hypothesis,
   describeAuditDetails,
@@ -37,6 +39,7 @@ const SETTINGS: AppSettings = {
   rounding: 'CENT',
   includeParking: true,
   includeToll: true,
+  maxAnnualParkingCostCents: 240_000,
   updatedAt: new Date(),
   updatedBy: 'admin',
 };
@@ -103,6 +106,15 @@ describe('utilisateurs', () => {
     const now = new Date('2026-10-08T10:00:00Z');
     const out = applyUserValidated({ pending: [], all: [{ id: 'a', active: false, approvedAt: null }] }, 'a', now);
     expect(out.all[0]).toEqual({ id: 'a', active: true, approvedAt: now });
+  });
+  it('« Nommer admin » uniquement pour un compte actif ; « Retirer admin » toujours', () => {
+    const approved = new Date('2026-10-01');
+    expect(canPromoteToAdmin({ role: 'USER', active: true, approvedAt: approved })).toBe(true);
+    expect(canPromoteToAdmin({ role: 'USER', active: false, approvedAt: null })).toBe(false); // en attente
+    expect(canPromoteToAdmin({ role: 'USER', active: false, approvedAt: approved })).toBe(false); // désactivé
+    expect(canPromoteToAdmin({ role: 'ADMIN', active: true, approvedAt: approved })).toBe(false);
+    expect(canDemoteFromAdmin({ role: 'ADMIN' })).toBe(true);
+    expect(canDemoteFromAdmin({ role: 'USER' })).toBe(false);
   });
   it("empêche de modifier son propre compte", () => {
     expect(canEditUser('1', { id: '1' })).toBe(false);
@@ -183,6 +195,50 @@ describe('paramètres tarifaires', () => {
     expect(settingsPatch(SETTINGS, draftFromSettings(SETTINGS))).toEqual({});
     expect(isFieldModified(SETTINGS, d, 'fuelPricePerLiterCents')).toBe(true);
     expect(isFieldModified(SETTINGS, d, 'weeksPerYear')).toBe(false);
+  });
+
+  it('plafond du parking : patch, « aucun plafond », validation', () => {
+    const d = draftFromSettings(SETTINGS);
+    expect(d.parkingCapEnabled).toBe(true);
+    expect(settingsPatch(SETTINGS, { ...d, maxAnnualParkingCostCents: 300_000 })).toEqual({ maxAnnualParkingCostCents: 300_000 });
+    expect(settingsPatch(SETTINGS, { ...d, parkingCapEnabled: false })).toEqual({ maxAnnualParkingCostCents: null });
+    expect(isFieldModified(SETTINGS, { ...d, parkingCapEnabled: false }, 'parkingCapEnabled')).toBe(true);
+    // plafond activé mais montant vide : pas de patch, erreur de validation
+    expect(settingsPatch(SETTINGS, { ...d, maxAnnualParkingCostCents: null })).toEqual({});
+    expect(validateSettings({ ...d, maxAnnualParkingCostCents: null }).maxAnnualParkingCostCents).toBeDefined();
+    expect(validateSettings({ ...d, maxAnnualParkingCostCents: -1 }).maxAnnualParkingCostCents).toBeDefined();
+    expect(validateSettings({ ...d, parkingCapEnabled: false, maxAnnualParkingCostCents: null })).toEqual({});
+    expect(validateSettings({ ...d, maxAnnualParkingCostCents: 0 })).toEqual({});
+    // aucun plafond enregistré → activation
+    const none = { ...SETTINGS, maxAnnualParkingCostCents: null };
+    const dn = draftFromSettings(none);
+    expect(dn.parkingCapEnabled).toBe(false);
+    expect(settingsPatch(none, dn)).toEqual({});
+    expect(settingsPatch(none, { ...dn, parkingCapEnabled: true, maxAnnualParkingCostCents: 240_000 })).toEqual({
+      maxAnnualParkingCostCents: 240_000,
+    });
+  });
+
+  it("l'aperçu reflète le plafond du parking", () => {
+    const d = draftFromSettings(SETTINGS);
+    const p = previewExample(d);
+    expect(p.parkingCapped).toBe(false);
+    expect(p.parkingAnnualUsedCents).toBe(120_000);
+    expect(p.maxParkingDailyCents).toBe(1053);
+    const low = previewExample({ ...d, maxAnnualParkingCostCents: 60_000 });
+    expect(low.parkingCapped).toBe(true);
+    expect(low.parkingAnnualUsedCents).toBe(60_000);
+    expect(low.parkingDailyCents).toBe(263);
+    expect(low.tripCostCents).toBe(416 + 263 + 250);
+    const none = previewExample({ ...d, parkingCapEnabled: false });
+    expect(none.parkingCapCents).toBeNull();
+    expect(none.maxParkingDailyCents).toBeNull();
+  });
+
+  it('audit : plafond du parking (ancien / nouveau)', () => {
+    expect(nbsp(describeAuditDetails({ details: { maxAnnualParkingCostCents: 240_000, previousMaxAnnualParkingCostCents: null } }))).toBe(
+      'Plafond du parking annuel : 2’400.00 CHF · Plafond précédent : aucun plafond',
+    );
   });
 
   it("compare l'adresse MJS par valeur", () => {

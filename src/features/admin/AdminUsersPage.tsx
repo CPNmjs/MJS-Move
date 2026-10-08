@@ -6,7 +6,7 @@ import { adminService, type UserPrivate } from '@/services';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, PageHeader, Section, SkeletonList, TextField, UserAvatar, useToast } from '@/ui';
 import { usePagedList } from '@/features/payments/usePagedList';
 import { notifyCountsChanged } from '@/layout/usePendingRequests';
-import { applyUserValidated, canEditUser, filterUsers, userAccountState } from './adminModel';
+import { applyUserValidated, canDemoteFromAdmin, canEditUser, canPromoteToAdmin, filterUsers, userAccountState } from './adminModel';
 
 type UserAction = { kind: 'active'; user: UserPrivate; next: boolean } | { kind: 'role'; user: UserPrivate; next: UserPrivate['role'] };
 
@@ -86,7 +86,7 @@ export default function AdminUsersPage() {
         ? { title: `Réactiver le compte de ${name} ?`, message: 'La personne pourra de nouveau se connecter et utiliser MJS Move.', label: 'Réactiver', tone: 'dark' as const }
         : {
             title: `Désactiver le compte de ${name} ?`,
-            message: 'La personne ne pourra plus se connecter. Ses trajets et paiements existants sont conservés.',
+            message: 'Elle pourra encore se connecter, mais n’aura plus accès aux trajets, réservations, paiements et messages tant que son compte n’est pas réactivé. Ses trajets et paiements existants sont conservés.',
             label: 'Désactiver',
             tone: 'danger' as const,
           }
@@ -215,14 +215,16 @@ export default function AdminUsersPage() {
                   </div>
                   {!self && (
                     <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        leftIcon="shield"
-                        onClick={() => setAction({ kind: 'role', user: u, next: u.role === 'ADMIN' ? 'USER' : 'ADMIN' })}
-                      >
-                        {u.role === 'ADMIN' ? 'Retirer admin' : 'Nommer admin'}
-                      </Button>
+                      {(canDemoteFromAdmin(u) || canPromoteToAdmin(u)) && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          leftIcon="shield"
+                          onClick={() => setAction({ kind: 'role', user: u, next: canDemoteFromAdmin(u) ? 'USER' : 'ADMIN' })}
+                        >
+                          {canDemoteFromAdmin(u) ? 'Retirer admin' : 'Nommer admin'}
+                        </Button>
+                      )}
                       {state === 'PENDING' ? (
                         <Button
                           variant="dark"

@@ -60,6 +60,25 @@ export function calculateParkingDailyCost(annualParkingCostCents: number, workin
   return roundToCent(annual / days);
 }
 
+export interface ParkingCapResult {
+  /** Coût annuel retenu (centimes, ≥ 0), après plafonnement. */
+  usedCents: number;
+  /** true si le coût déclaré dépassait le plafond et a été ramené au plafond. */
+  capped: boolean;
+}
+
+/**
+ * Plafond anti-fraude du parking annuel (`AppSettings.maxAnnualParkingCostCents`).
+ * `capCents` null / absent / invalide = pas de plafond ; un plafond négatif est traité comme 0.
+ * Ex. 500 000 c déclarés, plafond 240 000 c → { usedCents: 240 000, capped: true }.
+ */
+export function applyParkingCap(annualParkingCostCents: number | null, capCents: number | null | undefined): ParkingCapResult {
+  const declared = roundToCent(safePositive(annualParkingCostCents));
+  if (typeof capCents !== 'number' || !Number.isFinite(capCents)) return { usedCents: declared, capped: false };
+  const cap = Math.max(0, Math.floor(capCents));
+  return declared > cap ? { usedCents: cap, capped: true } : { usedCents: declared, capped: false };
+}
+
 export interface TripCostInput {
   fuelCostCents: number;
   parkingDailyCostCents: number;

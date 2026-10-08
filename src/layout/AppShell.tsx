@@ -2,7 +2,9 @@ import { Suspense, useEffect, useRef } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useCurrentUser } from '@/app/session';
 import { plural } from '@/domain/format';
-import { MjsEmblem, SkeletonList, Skeleton } from '@/ui';
+import { ConversationsProvider } from '@/features/messages/ConversationsProvider';
+import { useUnreadConversations } from '@/features/messages/conversationsContext';
+import { cn, Icon, MjsEmblem, SkeletonList, Skeleton } from '@/ui';
 import { BottomNavigation } from './BottomNavigation';
 import { Sidebar } from './Sidebar';
 import { usePendingRequests, usePendingUsers } from './usePendingRequests';
@@ -26,10 +28,24 @@ export function PageFallback() {
  */
 export function AppShell() {
   const user = useCurrentUser();
+  // Un seul listener « boîte de réception » pour toute l'app (badges, accueil, /messages).
+  return (
+    <ConversationsProvider userId={user.id}>
+      <AppShellFrame />
+    </ConversationsProvider>
+  );
+}
+
+function AppShellFrame() {
+  const user = useCurrentUser();
   const pending = usePendingRequests(true);
   const pendingUsers = usePendingUsers(user.role === 'ADMIN');
+  const unread = useUnreadConversations();
   const { pathname } = useLocation();
   const mainRef = useRef<HTMLElement>(null);
+  // Fil de conversation sur mobile : plein écran (pas de nav basse, saisie collée en bas).
+  const immersive = /^\/messages\/.+/.test(pathname);
+  const messagesActive = pathname === '/messages' || pathname.startsWith('/messages/');
 
   // Remonte en haut et déplace le focus vers le contenu à chaque navigation (lecteurs d'écran).
   useEffect(() => {
@@ -46,7 +62,7 @@ export function AppShell() {
         Aller au contenu
       </a>
 
-      <Sidebar user={user} pendingCount={pending} pendingUsersCount={pendingUsers} />
+      <Sidebar user={user} pendingCount={pending} pendingUsersCount={pendingUsers} unreadCount={unread} />
 
       {/* Barre de marque mobile */}
       <header className="sticky top-0 z-30 border-b border-line/70 bg-canvas/90 pt-safe backdrop-blur-xl lg:hidden">
@@ -57,20 +73,40 @@ export function AppShell() {
               MJS <span className="font-normal text-ink-soft">Move</span>
             </span>
           </Link>
-          {user.role === 'ADMIN' && (
+          <div className="flex items-center gap-1">
+            {user.role === 'ADMIN' && (
+              <Link
+                to={pendingUsers > 0 ? '/admin/users' : '/admin'}
+                className="brand-caps inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[0.625rem] text-muted hover:text-ink"
+              >
+                Admin
+                {pendingUsers > 0 && (
+                  <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[0.625rem] font-semibold normal-case tracking-normal text-white tabular">
+                    {pendingUsers}
+                    <span className="sr-only"> {plural(pendingUsers, 'compte', 'comptes')} en attente de validation</span>
+                  </span>
+                )}
+              </Link>
+            )}
             <Link
-              to={pendingUsers > 0 ? '/admin/users' : '/admin'}
-              className="brand-caps inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[0.625rem] text-muted hover:text-ink"
+              to="/messages"
+              aria-current={messagesActive ? 'page' : undefined}
+              title="Messages"
+              className={cn(
+                'relative -mr-2 inline-flex size-10 items-center justify-center rounded-[10px] transition-colors hover:bg-ink/[0.05]',
+                messagesActive ? 'text-ink' : 'text-ink-soft',
+              )}
             >
-              Admin
-              {pendingUsers > 0 && (
-                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[0.625rem] font-semibold normal-case tracking-normal text-white tabular">
-                  {pendingUsers}
-                  <span className="sr-only"> {plural(pendingUsers, 'compte', 'comptes')} en attente de validation</span>
+              <Icon name="mail" size={22} strokeWidth={messagesActive ? 2 : 1.75} />
+              <span className="sr-only">Messages</span>
+              {unread > 0 && (
+                <span className="absolute right-0.5 top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[0.625rem] font-semibold text-white ring-2 ring-canvas tabular">
+                  {unread > 9 ? '9+' : unread}
+                  <span className="sr-only"> {plural(unread, 'conversation non lue', 'conversations non lues')}</span>
                 </span>
               )}
             </Link>
-          )}
+          </div>
         </div>
       </header>
 
@@ -78,7 +114,10 @@ export function AppShell() {
         id="main"
         ref={mainRef}
         tabIndex={-1}
-        className="px-[max(1rem,var(--safe-left))] pb-[calc(var(--bottom-nav-h)+var(--safe-bottom)+2rem)] pt-5 outline-none sm:px-6 lg:ml-68 lg:px-10 lg:pb-12 lg:pt-10"
+        className={cn(
+          'px-[max(1rem,var(--safe-left))] pt-5 outline-none sm:px-6 lg:ml-68 lg:px-10 lg:pb-12 lg:pt-10',
+          immersive ? 'pb-0' : 'pb-[calc(var(--bottom-nav-h)+var(--safe-bottom)+2rem)]',
+        )}
       >
         <div className="mx-auto w-full max-w-[1200px]">
           <Suspense fallback={<PageFallback />}>
@@ -87,7 +126,7 @@ export function AppShell() {
         </div>
       </main>
 
-      <BottomNavigation pendingCount={pending} />
+      {!immersive && <BottomNavigation pendingCount={pending} />}
     </div>
   );
 }

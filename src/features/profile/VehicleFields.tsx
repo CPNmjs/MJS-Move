@@ -1,6 +1,8 @@
 import type { VehicleProfile } from '@/domain/types';
 import { MoneyField, NumberField, TextField } from '@/ui';
 import { MAX_PASSENGERS, type VehicleErrors } from '@/features/auth/validation';
+import { ParkingCapHint } from './ParkingCapHint';
+import { useParkingCap } from './useParkingCap';
 
 export interface VehicleFieldsProps {
   value: VehicleProfile;
@@ -12,6 +14,7 @@ export interface VehicleFieldsProps {
 /** Champs du profil conducteur, partagés entre l'onboarding et le profil. Tous facultatifs. */
 export function VehicleFields({ value, onChange, errors = {}, disabled }: VehicleFieldsProps) {
   const set = <K extends keyof VehicleProfile>(key: K, v: VehicleProfile[K]) => onChange({ ...value, [key]: v });
+  const parkingCap = useParkingCap();
   return (
     <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
       <TextField
@@ -62,6 +65,7 @@ export function VehicleFields({ value, onChange, errors = {}, disabled }: Vehicl
           disabled={disabled}
           onChangeCents={(v) => set('annualParkingCostCents', v)}
         />
+        <ParkingCapHint capCents={parkingCap} valueCents={value.annualParkingCostCents} />
       </div>
     </div>
   );

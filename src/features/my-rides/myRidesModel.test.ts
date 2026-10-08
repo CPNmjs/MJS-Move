@@ -32,6 +32,7 @@ function ride(overrides: Partial<Ride> = {}): Ride {
       fuelPriceUsedCents: 200,
       workingDaysUsed: 228,
       annualParkingCostUsedCents: 120000,
+      parkingCapApplied: false,
       consumptionUsed: 6.5,
       roadDistanceKm: 32,
       tollUsedCents: 250,
