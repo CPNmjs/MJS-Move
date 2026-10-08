@@ -4,6 +4,7 @@
  */
 import type { Booking, Ride } from '@/domain/types';
 import { calculatePassengerShare, estimateShareForNewPassenger } from '@/domain/pricing';
+import { bookingCoefficientBasis, formatCoefficientPercent } from '@/features/rides/rideDetailModel';
 
 export interface GroupedBookings {
   /** Demandes à traiter, plus anciennes d'abord. */
@@ -132,6 +133,27 @@ export function splitDriverRides(upcomingRaw: ReadonlyArray<Ride>, pastRaw: Read
 export function appendUnique<T extends { id: string }>(existing: ReadonlyArray<T>, page: ReadonlyArray<T>): T[] {
   const seen = new Set(existing.map((x) => x.id));
   return [...existing, ...page.filter((x) => !seen.has(x.id))];
+}
+
+/**
+ * Mention du coefficient d'un passager vue par le conducteur : pourcentage + base du calcul
+ * (« 75 % · depuis le point de RDV » / « 100 % · depuis le domicile » ; anciens docs → domicile).
+ */
+export function coefficientMention(booking: Pick<Booking, 'coefficient' | 'coefficientBasis'>): { percent: string; basis: string } {
+  return {
+    percent: formatCoefficientPercent(booking.coefficient),
+    basis: bookingCoefficientBasis(booking) === 'MEETING_POINT' ? 'depuis le point de RDV' : 'depuis le domicile',
+  };
+}
+
+/**
+ * Un point de RDV convenu a-t-il changé pour un passager déjà connu ? (passengerId → messageId du point
+ * accepté, null : aucun). Les passagers nouvellement apparus / disparus ne comptent pas. Sert à recharger
+ * les réservations dont le coefficient vient d'être recalculé côté serveur.
+ */
+export function agreedPointChanged(prev: ReadonlyMap<string, string | null>, next: ReadonlyMap<string, string | null>): boolean {
+  for (const [pid, id] of next) if (prev.has(pid) && prev.get(pid) !== id) return true;
+  return false;
 }
 
 /** Coefficient affiché (« 0,75 »). */

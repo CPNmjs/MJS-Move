@@ -2,7 +2,7 @@
  * Détail d'un trajet côté conducteur (/my-rides/:rideId) :
  * demandes (accepter / refuser), péage, annulation, clôture (§11, §16, §22, §23).
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import type { Booking, Ride } from '@/domain/types';
 import { formatDate, formatDateTime, formatMoney, formatTime, plural } from '@/domain/format';
@@ -32,7 +32,7 @@ import {
 import { useOpenConversation } from '@/features/messages/useOpenConversation';
 import { useAgreedMeetingPoints } from '@/features/messages/useAgreedMeetingPoints';
 import { BookingRow } from './BookingRow';
-import { bookingShare, finalShareLines, groupBookings, isDepartureInFuture, isFull, rideActions } from './myRidesModel';
+import { agreedPointChanged, bookingShare, finalShareLines, groupBookings, isDepartureInFuture, isFull, rideActions } from './myRidesModel';
 
 type Busy = { bookingId: string; action: 'accept' | 'reject' } | null;
 
@@ -108,6 +108,19 @@ export default function MyRideDetailPage() {
   // Points de RDV convenus des passagers confirmés : lus en parallèle (null toléré), en direct via la boîte de réception.
   const confirmedIds = useMemo(() => groups.confirmed.map((b) => b.passengerId), [groups]);
   const meetings = useAgreedMeetingPoints(ride && ride.status !== 'COMPLETED' && ride.status !== 'CANCELLED' ? rideId : null, confirmedIds);
+  // Un point de RDV accepté en direct recalcule le coefficient du passager côté serveur → recharger les réservations.
+  const agreedIds = useMemo(() => {
+    const m = new Map<string, string | null>();
+    for (const [pid, p] of meetings.points) m.set(pid, p?.messageId ?? null);
+    return m;
+  }, [meetings.points]);
+  const prevAgreed = useRef<ReadonlyMap<string, string | null>>(new Map());
+  const rideOpen = ride?.status === 'OPEN';
+  useEffect(() => {
+    const prev = prevAgreed.current;
+    prevAgreed.current = agreedIds;
+    if (rideOpen && agreedPointChanged(prev, agreedIds)) void load();
+  }, [agreedIds, rideOpen, load]);
 
   if (ride === undefined) {
     if (loadError) {

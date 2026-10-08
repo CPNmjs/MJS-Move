@@ -16,6 +16,12 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - `npm run test:rules` lance les émulateurs Firestore **et** Auth (le test d'intégration des services est désormais exécuté en CI).
 - Projets Firebase réels : `mjs-move-dev` et `mjs-move-prod` (Firestore `europe-west6`).
 
+### Corrigé
+- Correctif : participation calculée depuis le point de RDV convenu (coefficient de distance recalculé à l'acceptation d'un point de rendez-vous, `Booking.coefficientBasis`).
+
+### Sécurité
+- Sécurité : montants de clôture vérifiés par les règles (chaque paiement = coût figé × coefficient ÷ passagers confirmés, à un pas d'arrondi près ; parts `finalShares` bornées).
+
 ## [0.1.0] — 2026-10-07
 
 Première version de travail (socle V1).

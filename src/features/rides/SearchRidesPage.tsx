@@ -24,6 +24,7 @@ import {
   type SegmentedOption,
 } from '@/ui';
 import { LoadErrorState, OfflineNotice } from './feedback';
+import { listedShareCents } from './rideDetailModel';
 import { addDaysToDayKey, parsePeriod, periodRange, WEEK_DAYS, type SearchPeriod } from './searchPeriod';
 import { useAsyncData } from './useAsyncData';
 
@@ -190,7 +191,7 @@ export default function SearchRidesPage() {
                     <RideCard
                       ride={r.ride}
                       distanceKm={r.distanceKm}
-                      estimatedShareCents={r.estimatedShareCents}
+                      estimatedShareCents={listedShareCents(r)}
                       bookingStatus={r.myBooking?.status}
                       to={`/rides/${r.ride.id}`}
                     />

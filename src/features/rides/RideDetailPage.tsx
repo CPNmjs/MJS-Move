@@ -3,7 +3,7 @@
  * places, participation estimée + explication, et demande de place (§11).
  * Si l'utilisateur est le conducteur du trajet → redirection vers /my-rides/:rideId.
  */
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { useCurrentUser } from '@/app/session';
 import { formatDate, formatMoney, formatTime, plural } from '@/domain/format';
@@ -33,6 +33,8 @@ import { InlineAlert, LoadErrorState, OfflineNotice } from './feedback';
 import {
   bookingErrorMessage,
   canCancelBooking,
+  coefficientBasisText,
+  formatCoefficientPercent,
   isStaleBookingError,
   passengerPricing,
   passengerRideState,
@@ -97,6 +99,18 @@ export default function RideDetailPage() {
   }, [rideId, user.id]);
   // Point de RDV convenu : chargé en parallèle du trajet (null toléré), mis à jour en direct via la boîte de réception.
   const meeting = useAgreedMeetingPoints(rideId || null, [user.id]);
+  // Point accepté en direct alors que j'ai une demande active : le coefficient est recalculé côté serveur → recharger.
+  const myAgreedId = meeting.points.has(user.id) ? (meeting.points.get(user.id)?.messageId ?? null) : undefined;
+  const loadedBooking = detail.data?.booking ?? null;
+  const activeBooking =
+    detail.data?.ride?.status === 'OPEN' && (loadedBooking?.status === 'PENDING' || loadedBooking?.status === 'CONFIRMED');
+  const prevAgreedId = useRef<string | null | undefined>(undefined);
+  const { reload } = detail;
+  useEffect(() => {
+    const prev = prevAgreedId.current;
+    prevAgreedId.current = myAgreedId;
+    if (activeBooking && prev !== undefined && myAgreedId !== undefined && prev !== myAgreedId) reload();
+  }, [myAgreedId, activeBooking, reload]);
 
   const header = <PageHeader back="/rides" backLabel="Trajets" title="Détail du trajet" />;
 
@@ -139,7 +153,8 @@ export default function RideDetailPage() {
   if (ride.driverId === user.id) return <Navigate to={`/my-rides/${ride.id}`} replace />;
 
   const state = passengerRideState(ride, booking);
-  const pricing = passengerPricing(ride, booking, user.homeAddress?.location ?? null);
+  const agreed = meeting.points.get(user.id) ?? null;
+  const pricing = passengerPricing(ride, booking, user.homeAddress?.location ?? null, agreed);
   const left = seatsLeft(ride);
   const destName = ride.destination.isMjs ? 'MJS' : ride.destination.city || ride.destination.label;
   const showMeeting = ride.status === 'OPEN' && (booking?.status === 'CONFIRMED' || booking?.status === 'PENDING');
@@ -265,8 +280,16 @@ export default function RideDetailPage() {
               <Fact
                 icon="leaf"
                 label="Coefficient de distance"
-                value={coefFormat.format(pricing.coefficient)}
-                hint={pricing.coefficient < 1 ? 'Pris en route : vous payez moins' : 'Trajet complet jusqu’à destination'}
+                value={`${formatCoefficientPercent(pricing.coefficient)} (${coefFormat.format(pricing.coefficient)})`}
+                hint={
+                  <>
+                    {coefficientBasisText(pricing.basis, pricing.pickupLabel)}
+                    {pricing.pickupToDestinationKm !== null && (
+                      <> · {formatDistance(pricing.pickupToDestinationKm)} restants jusqu’à {destName}</>
+                    )}
+                    . {pricing.coefficient < 1 ? 'Pris en route : vous payez moins.' : 'Trajet complet jusqu’à destination.'}
+                  </>
+                }
               />
             </dl>
           </Card>
@@ -311,6 +334,9 @@ export default function RideDetailPage() {
             snapshot={ride.snapshot}
             passengers={pricing.passengers}
             coefficient={pricing.coefficient}
+            coefficientBasis={pricing.basis}
+            coefficientBasisLabel={coefficientBasisText(pricing.basis, pricing.pickupLabel)}
+            pickupToDestinationKm={pricing.pickupToDestinationKm ?? undefined}
             shareCents={pricing.shareCents}
             shareKind={pricing.kind}
             showExplanation

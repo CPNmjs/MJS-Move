@@ -16,6 +16,12 @@ export interface PriceSummaryProps {
   passengers?: number;
   /** Coefficient de distance §20, [0,1]. */
   coefficient?: number;
+  /** Lieu de prise en charge à partir duquel le coefficient est calculé (domicile ou point de RDV convenu). */
+  coefficientBasis?: 'HOME' | 'MEETING_POINT';
+  /** Phrase précisant la base (ex. « Calculée depuis le point de RDV convenu (Gare) ») ; défaut selon `coefficientBasis`. */
+  coefficientBasisLabel?: string;
+  /** Distance restante prise en charge → destination (km, vol d'oiseau), affichée avec le coefficient. */
+  pickupToDestinationKm?: number;
   /** Part calculée (centimes) — fournie par le module pricing, jamais recalculée ici. */
   shareCents?: number;
   /** `estimated` (défaut) : « Participation estimée » ; `final` : « Participation finale ». */
@@ -81,6 +87,9 @@ export function PriceSummary({
   includeToll,
   passengers,
   coefficient,
+  coefficientBasis,
+  coefficientBasisLabel,
+  pickupToDestinationKm,
   shareCents,
   shareKind = 'estimated',
   showExplanation = true,
@@ -186,6 +195,14 @@ export function PriceSummary({
                 <p>
                   Vous êtes pris en charge en cours de route : vous ne payez que la proportion de distance restante jusqu'à la destination
                   (coefficient {nf2.format(coefficient)}).
+                </p>
+              )}
+              {coefficient !== undefined && (coefficientBasis !== undefined || coefficientBasisLabel !== undefined) && (
+                <p>
+                  {coefficientBasisLabel ??
+                    (coefficientBasis === 'MEETING_POINT' ? 'Calculée depuis le point de RDV convenu' : 'Calculée depuis votre domicile')}
+                  {pickupToDestinationKm !== undefined && <> : {nf1.format(pickupToDestinationKm)} km restants jusqu'à la destination</>}
+                  {' '}— coefficient {Math.round(Math.min(1, Math.max(0, coefficient)) * 100)}&nbsp;%.
                 </p>
               )}
               <p className="text-xs text-muted">

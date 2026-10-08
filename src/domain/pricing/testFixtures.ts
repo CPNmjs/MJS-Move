@@ -77,6 +77,7 @@ export function makeBooking(id: string, overrides: Partial<Booking> = {}): Booki
     passengerCity: 'Thonon',
     distanceToDepartureKm: 1,
     coefficient: 1,
+    coefficientBasis: 'HOME',
     status: 'CONFIRMED',
     createdAt: new Date('2026-10-01T00:00:00Z'),
     decidedAt: null,

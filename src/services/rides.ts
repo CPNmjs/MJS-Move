@@ -24,7 +24,7 @@ import { db } from '../lib/firebase';
 import { haversineKm, roundLocation } from '../domain/geo';
 import {
   buildRideSnapshot,
-  calculatePassengerCoefficient,
+  coefficientFromPickup,
   computeFinalShares,
   estimateShareForNewPassenger,
   withUpdatedToll,
@@ -192,16 +192,18 @@ export const rideService: RideService = {
         const ride = toRide(s);
         if (ride.driverId === uid) continue;
         if (destinationIsMjsOnly && !ride.destination.isMjs) continue;
-        const coefficient = calculatePassengerCoefficient(
-          haversineKm(home.location, ride.destination.location),
-          haversineKm(ride.departure.location, ride.destination.location),
-        );
+        // Demande en cours (PENDING/CONFIRMED) : son coefficient fait foi (recalculé depuis le point de RDV convenu
+        // à chaque acceptation) ; sinon estimation depuis le domicile. Les conversations ne sont PAS lues ici
+        // (1 lecture par trajet listé) : un point convenu sans demande n'est pris en compte qu'à la demande.
+        const myBooking = myBookings.get(ride.id) ?? null;
+        const active = myBooking && (myBooking.status === 'PENDING' || myBooking.status === 'CONFIRMED');
+        const coefficient = active ? myBooking.coefficient : coefficientFromPickup(home.location, ride);
         results.push({
           ride,
           distanceKm: haversineKm(home.location, ride.departure.location),
           coefficient,
           estimatedShareCents: estimateShareForNewPassenger(ride, coefficient),
-          myBooking: myBookings.get(ride.id) ?? null,
+          myBooking,
         });
       }
       results.sort((a, b) => a.distanceKm - b.distanceKm || a.ride.departureAt.getTime() - b.ride.departureAt.getTime());

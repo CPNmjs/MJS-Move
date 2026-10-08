@@ -325,6 +325,8 @@ export function toBooking(snap: Snap): Booking {
     passengerCity: str(d.passengerCity),
     distanceToDepartureKm: num(d.distanceToDepartureKm),
     coefficient: num(d.coefficient),
+    // Absent (anciens docs) / invalide → HOME.
+    coefficientBasis: d.coefficientBasis === 'MEETING_POINT' ? 'MEETING_POINT' : 'HOME',
     status,
     createdAt: toDate(d.createdAt),
     decidedAt: toDateOrNull(d.decidedAt),

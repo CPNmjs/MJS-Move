@@ -3,7 +3,7 @@ import { formatMoney } from '@/domain/format';
 import { Button, DistanceBadge, Icon, IconButton, StatusBadge, UserAvatar } from '@/ui';
 import { buildMapLinks } from '@/features/messages/chatModel';
 import { rdvSummary } from '@/features/messages/meetingPointModel';
-import { formatCoefficient, type ShareInfo } from './myRidesModel';
+import { coefficientMention, formatCoefficient, type ShareInfo } from './myRidesModel';
 
 export interface BookingRowProps {
   booking: Booking;
@@ -26,6 +26,7 @@ export interface BookingRowProps {
 
 /** Ligne de réservation vue par le conducteur : passager, commune, distance, coefficient, part. */
 export function BookingRow({ booking, share, decidable, full, busy, disabled, onAccept, onReject, onMessage, messageBusy, meetingPoint, showMeetingPoint }: BookingRowProps) {
+  const coef = coefficientMention(booking);
   return (
     <li className="py-3.5 first:pt-0 last:pb-0">
       <div className="flex items-start gap-3">
@@ -59,8 +60,11 @@ export function BookingRow({ booking, share, decidable, full, busy, disabled, on
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <DistanceBadge km={booking.distanceToDepartureKm} suffix="de votre départ" />
-            <span className="text-xs text-muted" title="Proportion du trajet restant jusqu’à la destination (§20)">
-              Coefficient <span className="tabular font-medium text-ink-soft">{formatCoefficient(booking.coefficient)}</span>
+            <span
+              className="text-xs text-muted"
+              title={`Proportion du trajet restant jusqu’à la destination (§20), ${coef.basis} — coefficient ${formatCoefficient(booking.coefficient)}`}
+            >
+              Coefficient <span className="tabular font-medium text-ink-soft">{coef.percent}</span> · {coef.basis}
             </span>
           </div>
           {showMeetingPoint && <MeetingPointLine point={meetingPoint} />}

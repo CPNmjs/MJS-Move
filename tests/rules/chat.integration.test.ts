@@ -328,4 +328,95 @@ describe.skipIf(!hasAuthEmulator)('chatService ↔ rules (intégration)', () => 
     await as('chat.eve@mjs.test');
     expect(await chatService.getAgreedMeetingPoint(rideId!, uids.alice)).toBeNull();
   });
+
+  it('§20 coefficient : domicile → ~1 ; point de RDV à mi-chemin accepté → ~0,5 ; parts finales divisées d’autant', async () => {
+    const { chatService, rideService, bookingService } = s;
+    const MID = { lat: 46.1987, lng: 6.1886 }; // entre Annemasse (départ = domicile de tous) et MJS Genève
+    const mid = { label: 'Moillesulaz, douane', location: MID, at: null };
+
+    await as('chat.dan@mjs.test');
+    const [rideId] = await rideService.publishRides({
+      departure: HOME,
+      destination: MJS,
+      destinationIsMjs: true,
+      departureDates: [new Date(Date.now() + 3 * 86_400_000)],
+      seatsTotal: 3,
+      tollCents: 0,
+      roadDistanceKm: 12,
+      distanceSource: 'ROUTING',
+    });
+    const bookingsOf = async () => {
+      await as('chat.dan@mjs.test');
+      const list = await bookingService.listBookingsForRide(rideId!);
+      return Object.fromEntries(list.map((b) => [b.passengerId, b]));
+    };
+
+    // Eve : demande depuis son domicile (= départ) → coefficient 1, base HOME.
+    await as('chat.eve@mjs.test');
+    await bookingService.requestSeat(rideId!);
+    let b = await bookingsOf();
+    expect(b[uids.eve!]).toMatchObject({ coefficient: 1, coefficientBasis: 'HOME' });
+
+    // Le conducteur propose un point à mi-chemin, Eve (passagère) accepte → coefficient recalculé.
+    const cidEve = await chatService.openConversation(rideId!, uids.eve);
+    await chatService.sendMeetingPoint(cidEve, mid);
+    const mEve = (await chatService.getConversation(cidEve))!.pendingMeetingPoint!.messageId;
+    await as('chat.eve@mjs.test');
+    await chatService.acceptMeetingPoint(cidEve, mEve);
+    b = await bookingsOf();
+    expect(b[uids.eve!]!.coefficientBasis).toBe('MEETING_POINT');
+    expect(b[uids.eve!]!.coefficient).toBeGreaterThan(0.45);
+    expect(b[uids.eve!]!.coefficient).toBeLessThan(0.55);
+    const midCoef = b[uids.eve!]!.coefficient;
+
+    // Bob : demande (coef 1), propose le point à mi-chemin, le CONDUCTEUR accepte → recalcul aussi.
+    await as('chat.bob@mjs.test');
+    await bookingService.requestSeat(rideId!);
+    const cidBob = await chatService.openConversation(rideId!);
+    await chatService.sendMeetingPoint(cidBob, mid);
+    const mBob = (await chatService.getConversation(cidBob))!.pendingMeetingPoint!.messageId;
+    await as('chat.dan@mjs.test');
+    await chatService.acceptMeetingPoint(cidBob, mBob);
+    b = await bookingsOf();
+    expect(b[uids.bob!]).toMatchObject({ coefficient: midCoef, coefficientBasis: 'MEETING_POINT' });
+
+    // Alice : point convenu AVANT sa demande → la demande part directement du point de RDV.
+    await as('chat.alice@mjs.test');
+    const cidAlice = await chatService.openConversation(rideId!);
+    await as('chat.dan@mjs.test');
+    await chatService.sendMeetingPoint(cidAlice, mid);
+    const mAlice = (await chatService.getConversation(cidAlice))!.pendingMeetingPoint!.messageId;
+    await as('chat.alice@mjs.test');
+    await chatService.acceptMeetingPoint(cidAlice, mAlice);
+    await bookingService.requestSeat(rideId!);
+    // Recherche : le coefficient de la demande fait foi.
+    const found = await rideService.searchRides({
+      fromDate: new Date(Date.now() + 2 * 86_400_000),
+      toDate: new Date(Date.now() + 4 * 86_400_000),
+      destinationIsMjsOnly: false,
+    });
+    expect(found.find((r) => r.ride.id === rideId)?.coefficient).toBe(midCoef);
+    b = await bookingsOf();
+    expect(b[uids.alice!]).toMatchObject({ coefficient: midCoef, coefficientBasis: 'MEETING_POINT' });
+
+    // Confirmation des 3 puis clôture : parts = coût / 3 × coefficient.
+    for (const p of [uids.eve!, uids.bob!, uids.alice!]) await bookingService.acceptBooking(`${rideId}_${p}`);
+    await rideService.completeRide(rideId!);
+    const ride = (await rideService.getRide(rideId!))!;
+    const total = ride.snapshot.calculatedTripCostCents;
+    const full = (total / 3) * midCoef;
+    for (const p of [uids.eve!, uids.bob!, uids.alice!]) {
+      const share = ride.finalShares![`${rideId}_${p}`]!;
+      expect(Math.abs(share - full)).toBeLessThanOrEqual(3); // arrondi FIVE_CENTS
+      expect(share).toBeLessThan(total / 3 - 10);
+    }
+
+    // Trajet clôturé : une nouvelle acceptation ne touche plus au booking.
+    await chatService.sendMeetingPoint(cidAlice, { ...mid, location: HOME.location, label: 'Domicile' });
+    const mLate = (await chatService.getConversation(cidAlice))!.pendingMeetingPoint!.messageId;
+    await as('chat.alice@mjs.test');
+    await chatService.acceptMeetingPoint(cidAlice, mLate);
+    b = await bookingsOf();
+    expect(b[uids.alice!]!.coefficient).toBe(midCoef);
+  });
 });

@@ -7,6 +7,7 @@ import {
   meetingPointCardView,
   meetingPointShort,
   nextTripMeetingSummary,
+  participationRecalcNotice,
   pinnedBanners,
   rdvSummary,
 } from './meetingPointModel';
@@ -130,5 +131,21 @@ describe('nextTripMeetingSummary', () => {
     const noTime = { label: 'Arrêt', at: null };
     expect(nextTripMeetingSummary([noTime, later, agreed])).toBe('3 points de RDV · premier : RDV 07:05 · Gare de Saint-Julien');
     expect(nextTripMeetingSummary([noTime, later])).toBe('2 points de RDV · premier : RDV 07:20 · Parking');
+  });
+});
+
+describe('participationRecalcNotice', () => {
+  it('affichée si point convenu + réservation active + trajet ouvert', () => {
+    expect(participationRecalcNotice({ hasAgreedPoint: true, rideStatus: 'OPEN', bookingStatus: 'CONFIRMED' })).toBe(
+      'Participation recalculée depuis ce point',
+    );
+    expect(participationRecalcNotice({ hasAgreedPoint: true, rideStatus: 'OPEN', bookingStatus: 'PENDING' })).not.toBeNull();
+  });
+  it('rien sinon', () => {
+    expect(participationRecalcNotice({ hasAgreedPoint: false, rideStatus: 'OPEN', bookingStatus: 'CONFIRMED' })).toBeNull();
+    expect(participationRecalcNotice({ hasAgreedPoint: true, rideStatus: 'COMPLETED', bookingStatus: 'CONFIRMED' })).toBeNull();
+    expect(participationRecalcNotice({ hasAgreedPoint: true, rideStatus: 'OPEN', bookingStatus: null })).toBeNull();
+    expect(participationRecalcNotice({ hasAgreedPoint: true, rideStatus: 'OPEN', bookingStatus: 'REJECTED' })).toBeNull();
+    expect(participationRecalcNotice({ hasAgreedPoint: true, rideStatus: null, bookingStatus: 'CONFIRMED' })).toBeNull();
   });
 });

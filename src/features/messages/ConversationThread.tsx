@@ -22,6 +22,7 @@ import { useNow, usePageVisible } from './hooks';
 import { MeetingPointModal } from './MeetingPointModal';
 import { MapLinksRow, MessageBubble } from './MessageBubble';
 import { pinnedBanners } from './meetingPointModel';
+import { useParticipationRecalc } from './useParticipationRecalc';
 
 let tempSeq = 0;
 
@@ -56,6 +57,7 @@ export function ConversationThread({ conversationId, myId, keyboardOpen }: { con
   }, [conversationId, convAttempt]);
   const conversation = fromInbox ?? fetched;
   const hasConversation = Boolean(conversation);
+  const recalcNotice = useParticipationRecalc(conversation, myId);
 
   // --- Messages temps réel (accumulés : les messages sont immuables) ---
   const [live, setLive] = useState<Map<string, ChatMessage>>(() => new Map());
@@ -373,6 +375,12 @@ export function ConversationThread({ conversationId, myId, keyboardOpen }: { con
                 <div className="flex flex-wrap gap-1.5 pl-6">
                   <MapLinksRow point={agreed} compact />
                 </div>
+                {recalcNotice && (
+                  <p className="flex items-center gap-1.5 pl-6 text-xs text-success-ink/80">
+                    <Icon name="info" size={13} className="shrink-0" />
+                    {recalcNotice}
+                  </p>
+                )}
               </div>
             ) : b.kind === 'pending' ? (
               <button

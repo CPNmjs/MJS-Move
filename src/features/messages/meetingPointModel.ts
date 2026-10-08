@@ -4,7 +4,14 @@
  */
 import { formatTime } from '@/domain/format';
 import { canAcceptMeetingPoint, meetingPointStatus } from '@/services/contracts';
-import type { ChatMessage, Conversation, MeetingPointDetails, MeetingPointStatus } from '@/domain/types';
+import type {
+  BookingStatus,
+  ChatMessage,
+  Conversation,
+  MeetingPointDetails,
+  MeetingPointStatus,
+  RideStatus,
+} from '@/domain/types';
 
 type NegotiationState = Pick<Conversation, 'pendingMeetingPoint' | 'agreedMeetingPoint'>;
 
@@ -117,6 +124,20 @@ export function pinnedBanners(c: NegotiationState, myId: string, otherName: stri
     });
   }
   return out;
+}
+
+/**
+ * Ligne d'info du bandeau « RDV convenu » : la participation du passager est recalculée depuis le point
+ * accepté — seulement si une réservation active (en attente / confirmée) existe et que le trajet est OPEN.
+ */
+export function participationRecalcNotice(ctx: {
+  hasAgreedPoint: boolean;
+  rideStatus: RideStatus | null;
+  bookingStatus: BookingStatus | null;
+}): string | null {
+  if (!ctx.hasAgreedPoint || ctx.rideStatus !== 'OPEN') return null;
+  if (ctx.bookingStatus !== 'PENDING' && ctx.bookingStatus !== 'CONFIRMED') return null;
+  return 'Participation recalculée depuis ce point';
 }
 
 /** Tri : heure de RDV croissante (sans heure en dernier), puis lieu. */

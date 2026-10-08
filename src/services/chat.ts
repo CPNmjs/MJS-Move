@@ -41,6 +41,7 @@ import {
   type SnapshotOptions,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { coefficientFromPickup } from '../domain/pricing';
 import { AppError, type ChatService } from './contracts';
 import {
   bookingIdFor,
@@ -439,6 +440,25 @@ export const chatService: ChatService = {
         }
         // Copie EXACTE des valeurs stockées (les rules comparent au message référencé).
         const copy = { label: raw.label, location: { lat: loc.lat, lng: loc.lng }, at: raw.at ?? null };
+
+        // §20 : la réservation éventuelle (même id que la conversation) est recalculée depuis le point accepté,
+        // si le trajet est OPEN et la réservation PENDING/CONFIRMED (vérifié par les rules dans ce même batch).
+        const bookingRef = docRef(COL.bookings, conversationId);
+        const bookingSnap = await tx.get(bookingRef);
+        let coefficientUpdate: { coefficient: number; coefficientBasis: 'MEETING_POINT' } | null = null;
+        const bStatus = bookingSnap.exists() ? bookingSnap.data().status : null;
+        if ((bStatus === 'PENDING' || bStatus === 'CONFIRMED') && typeof loc.lat === 'number' && typeof loc.lng === 'number') {
+          const rideSnap = await tx.get(docRef(COL.rides, str(bookingSnap.data()?.rideId)));
+          if (rideSnap.exists()) {
+            const ride = toRide(rideSnap);
+            if (ride.status === 'OPEN') {
+              coefficientUpdate = {
+                coefficient: coefficientFromPickup({ lat: loc.lat, lng: loc.lng }, ride),
+                coefficientBasis: 'MEETING_POINT',
+              };
+            }
+          }
+        }
         tx.set(ackRef, {
           senderId: uid,
           kind: 'MEETING_POINT_ACCEPTED',
@@ -464,6 +484,7 @@ export const chatService: ChatService = {
           new FieldPath('lastReadAt', uid),
           serverTimestamp(),
         );
+        if (coefficientUpdate) tx.update(bookingRef, coefficientUpdate);
       });
     });
   },

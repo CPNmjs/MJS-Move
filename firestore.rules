@@ -223,14 +223,47 @@ service cloud.firestore {
         // Acceptation / refus (compteurs maintenus en transaction, cf. règles bookings)
         || (changedKeys().hasOnly(['seatsTaken', 'pendingCount']) && countersValid(after))
         || rideCancelUpdate()
-        // Clôture : parts figées, une par passager confirmé
+        // Clôture : parts figées, une par passager confirmé, chacune bornée par coût ÷ passagers (+ 1 pas d'arrondi).
+        // Le montant exact (avec coefficient) est vérifié par paiement (validPaymentCreate).
         || (after.status == 'COMPLETED'
           && changedKeys().hasOnly(['status', 'completedAt', 'finalShares', 'pendingCount', 'passengerKm'])
           && after.completedAt == request.time
           && after.finalShares is map && after.finalShares.size() == before.seatsTaken
+          && (before.seatsTaken == 0 || sharesBounded(after.finalShares.values(),
+                before.snapshot.calculatedTripCostCents * 1.0 / before.seatsTaken
+                  + roundingStep(before.snapshot.rounding)))
           && after.pendingCount == 0
           && after.passengerKm is number && after.passengerKm >= 0)
       );
+    }
+
+    // --- [securite-cloture] Contrôle des montants à la clôture.
+    /** Pas d'arrondi (centimes) de la règle du snapshot (miroir de ROUNDING_STEP_CENTS). */
+    function roundingStep(r) {
+      return r == 'CENT' ? 1 : (r == 'FIVE_CENTS' ? 5 : (r == 'TEN_CENTS' ? 10 : 50));
+    }
+    function shareBounded(v, max) { return v is int && v >= 0 && v <= max; }
+    /** Toutes les parts (≤ 8 passagers, cf. seatsTotal ≤ 8) : entiers ≥ 0 et ≤ max. Pas de boucle en rules → déroulé. */
+    function sharesBounded(vals, max) {
+      return vals.size() <= 8
+        && (vals.size() < 1 || shareBounded(vals[0], max))
+        && (vals.size() < 2 || shareBounded(vals[1], max))
+        && (vals.size() < 3 || shareBounded(vals[2], max))
+        && (vals.size() < 4 || shareBounded(vals[3], max))
+        && (vals.size() < 5 || shareBounded(vals[4], max))
+        && (vals.size() < 6 || shareBounded(vals[5], max))
+        && (vals.size() < 7 || shareBounded(vals[6], max))
+        && (vals.size() < 8 || shareBounded(vals[7], max));
+    }
+    /**
+     * Part attendue = coût figé × coefficient de la réservation ÷ passagers confirmés (seatsTaken, maintenu par les
+     * rules = nombre de CONFIRMED). Les rules n'implémentent pas l'arrondi exact (applyMoneyRounding) : rapprochement
+     * par tolérance de ± 1 pas d'arrondi (1/5/10/50 c), l'arrondi au plus proche s'écartant d'au plus ½ pas.
+     */
+    function expectedShareMatches(amount, ride, coefficient) {
+      return ride.seatsTaken > 0 && coefficient is number && coefficient >= 0 && coefficient <= 1
+        && math.abs(amount - ride.snapshot.calculatedTripCostCents * 1.0 * coefficient / ride.seatsTaken)
+          <= roundingStep(ride.snapshot.rounding);
     }
 
     function rideCancelUpdate() {
@@ -276,19 +309,77 @@ service cloud.firestore {
     }
 
     // =============================================================== bookings
+    // --- Coefficient de distance (§20) : vol d'oiseau(prise en charge → destination) / vol d'oiseau(départ → destination),
+    // borné [0,1], 0 si départ = destination. Les rules n'ont pas de trigonométrie : distance équirectangulaire,
+    // cos(latitude moyenne) par Taylor à l'ordre 6 (erreur < 1e-4 vers 46°N). Le client calcule en haversine
+    // (src/domain/pricing/pickup.ts, miroir testé : approxCoefficientFromPickup) ; tolérance ±0,03.
+    function degToRad(deg) { return deg * 0.017453292519943295; }
+    function cosTaylor(x) {
+      let x2 = x * x;
+      return 1.0 - x2 / 2.0 + x2 * x2 / 24.0 - x2 * x2 * x2 / 720.0;
+    }
+    /** Carré de la distance équirectangulaire (rad²) — le rayon terrestre s'annule dans le ratio. */
+    function distSq(a, b) {
+      let x = degToRad(b.lng - a.lng) * cosTaylor(degToRad((a.lat + b.lat) / 2.0));
+      let y = degToRad(b.lat - a.lat);
+      return x * x + y * y;
+    }
+    function coefficientMatches(c, pickup, ride) {
+      let dd = distSq(ride.departure.location, ride.destination.location);
+      let dp = distSq(pickup, ride.destination.location);
+      return c is number && c >= 0 && c <= 1 && validPoint(pickup) && (
+        (dd == 0 && c <= 0.03)
+        || (dd > 0 && dp >= dd && c >= 0.97)
+        || (dd > 0 && dp < dd && math.abs(c - math.sqrt(dp / dd)) <= 0.03)
+      );
+    }
+    /** Base absente (anciens clients) = HOME. */
+    function basisOf(d) { return d.get('coefficientBasis', 'HOME'); }
+
+    /**
+     * Coefficient à la demande : HOME → depuis users/{uid}.homeAddress ; MEETING_POINT → depuis le point de RDV
+     * convenu de la conversation `${bookingId}` (qui doit exister et avoir un accord).
+     */
+    function requestCoefficientValid(bookingId, d, ride) {
+      let home = me().get('homeAddress', null);
+      return (basisOf(d) == 'HOME' && home is map && coefficientMatches(d.coefficient, home.location, ride))
+        || (basisOf(d) == 'MEETING_POINT' && exists(convPath(bookingId))
+          && agreedOf(get(convPath(bookingId)).data) is map
+          && coefficientMatches(d.coefficient, agreedOf(get(convPath(bookingId)).data).location, ride));
+    }
+
+    /**
+     * Recalcul depuis le point de RDV accepté DANS CE MÊME BATCH (par le passager ou le conducteur du booking) :
+     * seuls coefficient/coefficientBasis changent ; trajet OPEN ; booking PENDING/CONFIRMED.
+     */
+    function meetingPointCoefficientUpdate(bookingId) {
+      let ride = get(ridePath(resource.data.rideId)).data;
+      let after = request.resource.data;
+      let a = agreedOf(getAfter(convPath(bookingId)).data);
+      return changedKeys().hasOnly(['coefficient', 'coefficientBasis'])
+        && resource.data.status in ['PENDING', 'CONFIRMED']
+        && ride.status == 'OPEN'
+        && after.get('coefficientBasis', null) == 'MEETING_POINT'
+        && a is map && a.acceptedBy == uid() && a.agreedAt == request.time
+        && coefficientMatches(after.coefficient, a.location, ride);
+    }
+
     function validBookingRequest(bookingId) {
       let d = request.resource.data;
       let ride = get(ridePath(d.rideId)).data;
       let rideAfter = getAfter(ridePath(d.rideId)).data;
       let keys = ['rideId', 'driverId', 'passengerId', 'passengerName', 'passengerInitials', 'passengerCity',
                   'distanceToDepartureKm', 'coefficient', 'status', 'createdAt', 'decidedAt', 'rideDepartureAt'];
-      return d.keys().hasOnly(keys) && d.keys().hasAll(keys)
+      // coefficientBasis facultatif (anciens clients : absent = HOME).
+      return d.keys().hasOnly(keys.concat(['coefficientBasis'])) && d.keys().hasAll(keys)
         && d.passengerId == uid()
         && bookingId == d.rideId + '_' + uid()
         && d.status == 'PENDING' && d.decidedAt == null && d.createdAt == request.time
         && isNonEmptyStr(d.passengerName, 130) && isStr(d.passengerInitials, 4) && isStr(d.passengerCity, 120)
         && d.distanceToDepartureKm is number && d.distanceToDepartureKm >= 0
         && d.coefficient is number && d.coefficient >= 0 && d.coefficient <= 1
+        && basisOf(d) in ['HOME', 'MEETING_POINT']
+        && requestCoefficientValid(bookingId, d, ride)
         && ride.status == 'OPEN'
         && ride.driverId == d.driverId && d.driverId != uid()
         && ride.seatsTaken < ride.seatsTotal
@@ -362,6 +453,9 @@ service cloud.firestore {
               || passengerCancel()))
         || (resource.data.driverId == uid() && driverDecision())
         || ((resource.data.driverId == uid() || isAdmin()) && closedWithRide())
+        // §20 : recalcul du coefficient à l'acceptation d'un point de RDV (passager OU conducteur)
+        || ((resource.data.passengerId == uid() || resource.data.driverId == uid())
+          && meetingPointCoefficientUpdate(bookingId))
       );
       allow delete: if false;
     }
@@ -379,8 +473,10 @@ service cloud.firestore {
         && booking.rideId == d.rideId && booking.driverId == uid()
         && booking.passengerId == d.passengerId && booking.status == 'CONFIRMED'
         && rideBefore.driverId == uid() && rideBefore.status == 'OPEN' && rideAfter.status == 'COMPLETED'
-        && d.amountCents is number && d.amountCents >= 0
+        && d.amountCents is int && d.amountCents >= 0
         && d.amountCents == rideAfter.finalShares[paymentId]
+        // [securite-cloture] montant = part métier (± 1 pas d'arrondi), cf. expectedShareMatches.
+        && expectedShareMatches(d.amountCents, rideBefore, booking.coefficient)
         && d.rideDate == rideBefore.departureAt
         && isStr(d.driverName, 130) && isStr(d.passengerName, 130) && isStr(d.rideLabel, 300)
         && d.status == 'PENDING' && d.createdAt == request.time

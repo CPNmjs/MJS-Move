@@ -17,5 +17,11 @@ export {
   estimateShareForNewPassenger,
   computeFinalShares,
 } from './passenger';
+export {
+  coefficientFromPickup,
+  approxCoefficientFromPickup,
+  cosTaylor,
+  COEFFICIENT_RULES_TOLERANCE,
+} from './pickup';
 export { buildRideSnapshot, getSnapshotWarnings, withUpdatedToll } from './snapshot';
 export type { RideSnapshotInput, SnapshotSettings, SnapshotWarning } from './snapshot';

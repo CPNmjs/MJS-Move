@@ -63,6 +63,7 @@ function booking(id: string, overrides: Partial<Booking> = {}): Booking {
     passengerCity: 'Thonon',
     distanceToDepartureKm: 1,
     coefficient: 1,
+    coefficientBasis: 'HOME',
     status: 'PENDING',
     createdAt: new Date('2026-10-02T00:00:00Z'),
     decidedAt: null,

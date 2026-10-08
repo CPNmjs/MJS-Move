@@ -155,8 +155,14 @@ export interface Booking {
   passengerCity: string;
   /** Distance vol d'oiseau domicile passager -> départ conducteur (km). */
   distanceToDepartureKm: number;
-  /** Coefficient §20, borné [0,1], calculé à la demande. */
+  /**
+   * Coefficient §20, borné [0,1] = dist(prise en charge → destination) / dist(départ conducteur → destination).
+   * Prise en charge = point de RDV convenu s'il existe (recalculé à chaque acceptation tant que le trajet est OPEN),
+   * sinon domicile du passager (calcul à la demande).
+   */
   coefficient: number;
+  /** Base du coefficient. Absent sur les anciens docs → 'HOME'. */
+  coefficientBasis: 'HOME' | 'MEETING_POINT';
   status: BookingStatus;
   createdAt: Date;
   decidedAt: Date | null;

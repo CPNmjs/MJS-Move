@@ -40,7 +40,7 @@ Owner : **ui-system**. Vitrine interactive : `npm run dev` puis `/design` (dev u
 | `Card` / `Section` / `cardClasses()` | `padding`, `interactive`, `tone` surface·sunken·ink. `Section title action`. |
 | `RideCard` | `ride`, `distanceKm?`, `estimatedShareCents?`, `bookingStatus?`, `perspective` passenger·driver, `to` ou `onClick`, `footer?` (seulement sans to/onClick). Mise en page selon la largeur de la carte (container query 26rem) : étroite → heure + montant puis itinéraire pleine largeur ; communes en `line-clamp-2`, jamais tronquées sur 1 ligne. |
 | `PaymentCard` | `payment`, `perspective` driver·passenger, `selectable`/`selected`/`onSelectedChange` (validation groupée), `actions`. |
-| `PriceSummary` | `snapshot` (RideSnapshot), `passengers?`, `coefficient?`, `shareCents?` (calculé par `@/domain/pricing`, jamais ici), `shareKind` estimated·final, `showExplanation`. |
+| `PriceSummary` | `snapshot` (RideSnapshot), `passengers?`, `coefficient?`, `shareCents?` (calculé par `@/domain/pricing`, jamais ici), `shareKind` estimated·final, `showExplanation`, `coefficientBasis?` HOME·MEETING_POINT + `coefficientBasisLabel?` / `pickupToDestinationKm?` (base du coefficient dans l'explication). |
 | `StatusBadge` | `kind` ride·booking·payment + `status`, `label?`. Libellés : `RIDE_STATUS_LABEL`, `BOOKING_STATUS_LABEL`, `PAYMENT_STATUS_LABEL`. |
 | `Badge` | `tone`, `dot`, `icon`. |
 | `DistanceBadge` | `km`, `suffix` (défaut « de chez vous »). |

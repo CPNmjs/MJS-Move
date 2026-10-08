@@ -70,7 +70,8 @@ describe('clôture et création des paiements', () => {
   beforeEach(async () => {
     await seedRide(env, 'r1', 'driver', { departureAt: DEP, seatsTaken: 2, pendingCount: 1 });
     await seedBooking(env, 'r1', 'driver', 'alice', DEP, { status: 'CONFIRMED' });
-    await seedBooking(env, 'r1', 'driver', 'bob', DEP, { status: 'CONFIRMED' });
+    // 1192 c ÷ 2 passagers : alice coefficient 1 → 596 ; bob coefficient 0,5 → 298.
+    await seedBooking(env, 'r1', 'driver', 'bob', DEP, { status: 'CONFIRMED', coefficient: 0.5 });
     await seedBooking(env, 'r1', 'driver', 'eve', DEP); // PENDING → clôturée
   });
 

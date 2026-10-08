@@ -7,6 +7,7 @@
  * sans lire tous les trajets.
  */
 import {
+  doc,
   documentId,
   getCountFromServer,
   getDocs,
@@ -17,10 +18,11 @@ import {
   serverTimestamp,
   Timestamp,
   where,
+  type Transaction,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { haversineKm } from '../domain/geo';
-import { calculatePassengerCoefficient } from '../domain/pricing';
+import { coefficientFromPickup } from '../domain/pricing';
 import { appendAudit } from './audit';
 import { AppError, type BookingService } from './contracts';
 import {
@@ -37,9 +39,11 @@ import {
   toBooking,
   toRide,
 } from './internal';
-import type { Booking, Ride } from '../domain/types';
+import type { Booking, GeoPoint, Ride } from '../domain/types';
 
 const MY_BOOKINGS_LIMIT = 50;
+/** Collection de la messagerie (cf. chat.ts ; dupliqué pour éviter un import circulaire). */
+const CONVERSATIONS_COL = 'conversations';
 
 /** Décision du conducteur sur une réservation (accept / reject). */
 async function decide(bookingId: string, decision: 'CONFIRMED' | 'REJECTED'): Promise<void> {
@@ -84,6 +88,26 @@ async function decide(bookingId: string, decision: 'CONFIRMED' | 'REJECTED'): Pr
   );
 }
 
+/**
+ * Position du point de RDV convenu de la conversation `conversationId` (= id du booking), lue dans la
+ * transaction. Conversation absente, illisible ou sans accord → null (le domicile s'applique).
+ * Les valeurs stockées sont renvoyées telles quelles (les rules recalculent depuis les mêmes).
+ */
+async function readAgreedLocation(tx: Transaction, conversationId: string): Promise<GeoPoint | null> {
+  try {
+    const snap = await tx.get(doc(db, CONVERSATIONS_COL, conversationId));
+    if (!snap.exists()) return null;
+    const a = snap.data().agreedMeetingPoint as { location?: { lat?: unknown; lng?: unknown } } | null | undefined;
+    const lat = a?.location?.lat;
+    const lng = a?.location?.lng;
+    return typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng)
+      ? { lat, lng }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Récupère des trajets par id (requêtes `in` par paquets de 30). */
 async function fetchRides(ids: string[]): Promise<Map<string, Ride>> {
   const map = new Map<string, Ride>();
@@ -121,10 +145,10 @@ export const bookingService: BookingService = {
         }
         if (ride.seatsTaken >= ride.seatsTotal) throw new AppError('RIDE_FULL', 'Ce trajet est complet.');
 
-        const coefficient = calculatePassengerCoefficient(
-          haversineKm(home.location, ride.destination.location),
-          haversineKm(ride.departure.location, ride.destination.location),
-        );
+        // Prise en charge (§20) : point de RDV convenu s'il existe, sinon domicile.
+        const agreed = await readAgreedLocation(tx, bookingIdFor(rideId, uid));
+        const coefficientBasis = agreed ? 'MEETING_POINT' : 'HOME';
+        const coefficient = coefficientFromPickup(agreed ?? home.location, ride);
         tx.set(bookingRef, {
           rideId,
           driverId: ride.driverId,
@@ -134,6 +158,7 @@ export const bookingService: BookingService = {
           passengerCity: home.city,
           distanceToDepartureKm: Math.round(haversineKm(home.location, ride.departure.location) * 100) / 100,
           coefficient,
+          coefficientBasis,
           status: 'PENDING',
           createdAt: serverTimestamp(),
           decidedAt: null,

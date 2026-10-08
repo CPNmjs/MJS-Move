@@ -27,6 +27,7 @@ import {
   StatCard,
 } from '@/ui';
 import { LoadErrorState, OfflineNotice } from '@/features/rides/feedback';
+import { listedShareCents } from '@/features/rides/rideDetailModel';
 import { addDaysToDayKey, endOfParisDay } from '@/features/rides/searchPeriod';
 import { useAsyncData } from '@/features/rides/useAsyncData';
 import { toDayKey } from '@/domain/recurrence';
@@ -285,7 +286,7 @@ export default function HomePage() {
                   <RideCard
                     ride={r.ride}
                     distanceKm={r.distanceKm}
-                    estimatedShareCents={r.estimatedShareCents}
+                    estimatedShareCents={listedShareCents(r)}
                     bookingStatus={r.myBooking?.status}
                     to={`/rides/${r.ride.id}`}
                   />
