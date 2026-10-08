@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { chatService, countUnread, type AppError, type Conversation } from '@/services';
 import { ConversationsContext, type ConversationsState } from './conversationsContext';
 
@@ -11,23 +11,48 @@ export function ConversationsProvider({ userId, children }: { userId: string; ch
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [error, setError] = useState<AppError | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // Changement d'utilisateur (déconnexion puis connexion sans rechargement) : ne jamais montrer
+  // la boîte de réception du compte précédent.
+  const [itemsFor, setItemsFor] = useState(userId);
+  if (itemsFor !== userId) {
+    setItemsFor(userId);
+    setItems([]);
+    setError(null);
+  }
+  // Réessais automatiques : juste après la connexion, Firestore peut encore utiliser l'ancien
+  // jeton et refuser l'écoute (permission-denied → NOT_ALLOWED) ; l'écoute est alors définitivement close.
+  const autoRetries = useRef(0);
 
   useEffect(() => {
     const key = `${userId}#${attempt}`;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const unsubscribe = chatService.watchMyConversations(
       (next) => {
+        autoRetries.current = 0;
         setItems(next);
         setError(null);
         setLoadedFor(key);
       },
       (e) => {
+        if (e.code === 'NOT_ALLOWED' && autoRetries.current < 3) {
+          autoRetries.current += 1;
+          timer = setTimeout(() => setAttempt((a) => a + 1), 500 * autoRetries.current);
+          return;
+        }
         setError(e);
         setLoadedFor(key);
         if (import.meta.env.DEV) console.warn('[messages] boîte de réception indisponible', e);
       },
     );
-    return unsubscribe;
+    return () => {
+      if (timer) clearTimeout(timer);
+      unsubscribe();
+    };
   }, [userId, attempt]);
+
+  useEffect(() => {
+    autoRetries.current = 0;
+  }, [userId]);
 
   const retry = useCallback(() => {
     setError(null);
