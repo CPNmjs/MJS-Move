@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from './contracts';
-import { geoService, looksSwiss, mapGeocodeResponse, mapSwisstopoResponse, mergeAddresses } from './geo';
+import { countryOf, geoService, isInSwitzerland, looksSwiss, mapGeocodeResponse, mapSwisstopoResponse, mergeAddresses } from './geo';
 
 const FR_BODY = {
   features: [
@@ -19,7 +19,7 @@ const CH_BODY = {
 };
 
 const A = { lat: 46.1934, lng: 6.2342 }; // Annemasse
-const B = { lat: 46.15, lng: 6.1 };
+const B = { lat: 45.8992, lng: 6.1294 }; // Annecy (France)
 
 function respond(body: unknown, ok = true) {
   return Promise.resolve({ ok, status: ok ? 200 : 500, json: () => Promise.resolve(body) } as Response);
@@ -193,5 +193,107 @@ describe('geoService.roadDistanceKm', () => {
 
   it('coordonnées invalides → ROUTING_UNAVAILABLE', async () => {
     await expect(geoService.roadDistanceKm({ lat: Number.NaN, lng: 0 }, B)).rejects.toBeInstanceOf(AppError);
+  });
+});
+
+describe('isInSwitzerland / countryOf', () => {
+  const swiss: Array<[string, number, number]> = [
+    ['MJS Plan-les-Ouates', 46.16647, 6.10758],
+    ['Genève Rue du Rhône', 46.2031, 6.1521],
+    ['Thônex', 46.192, 6.198],
+    ['Veyrier', 46.167, 6.185],
+    ['Troinex', 46.162, 6.147],
+    ['Bardonnex', 46.147, 6.103],
+    ['Meyrin', 46.234, 6.08],
+    ['Grand-Saconnex', 46.232, 6.12],
+    ['Nyon', 46.383, 6.239],
+    ['Lausanne', 46.519, 6.633],
+    ['Martigny', 46.102, 7.072],
+    ['Berne', 46.948, 7.447],
+    ['Zurich', 47.377, 8.541],
+    ['Bâle', 47.559, 7.588],
+    ['Lugano', 46.004, 8.951],
+    ['Chiasso', 45.835, 9.031],
+    ['Saint-Moritz', 46.498, 9.838],
+  ];
+  const notSwiss: Array<[string, number, number]> = [
+    ['Annemasse', 46.1934, 6.2342],
+    ['Gaillard', 46.185, 6.207],
+    ['Saint-Julien-en-Genevois', 46.144, 6.082],
+    ['Collonges-sous-Salève', 46.141, 6.152],
+    ['Saint-Genis-Pouilly', 46.243, 6.022],
+    ['Ferney-Voltaire', 46.256, 6.108],
+    ['Thonon-les-Bains', 46.371, 6.479],
+    ['Évian', 46.401, 6.59],
+    ['Annecy', 45.8992, 6.1294],
+    ['Chamonix', 45.924, 6.869],
+    ['Pontarlier', 46.904, 6.355],
+    ['Mulhouse', 47.75, 7.336],
+    ['Saint-Louis', 47.59, 7.56],
+    ['Constance (DE)', 47.67, 9.17],
+    ['Côme (IT)', 45.81, 9.085],
+    ['Paris', 48.857, 2.352],
+  ];
+  it.each(swiss)('%s est en Suisse', (_n, lat, lng) => {
+    expect(isInSwitzerland({ lat, lng })).toBe(true);
+  });
+  it.each(notSwiss)('%s n’est pas en Suisse', (_n, lat, lng) => {
+    expect(isInSwitzerland({ lat, lng })).toBe(false);
+  });
+
+  it('l’origine du géocodeur prime sur le polygone', async () => {
+    // Point swisstopo volontairement placé côté France du polygone (cas frontalier).
+    const body = { results: [{ attrs: { label: 'Route frontière 1 <b>1255 Veyrier</b>', lat: 46.1801, lon: 6.2101, origin: 'address' } }] };
+    vi.stubGlobal('fetch', vi.fn((url: string) => (url.includes('geopf') ? respond({ features: [] }) : respond(body))));
+    expect(isInSwitzerland({ lat: 46.1801, lng: 6.2101 })).toBe(false);
+    await geoService.searchAddress('route frontiere 1255');
+    expect(countryOf({ lat: 46.1801, lng: 6.2101 })).toBe('CH');
+  });
+});
+
+describe('geoService.roadDistanceKm — Suisse', () => {
+  const MJS = { lat: 46.16647, lng: 6.10758 };
+  const OSRM_OK = { code: 'Ok', routes: [{ distance: 9692 }], waypoints: [{ distance: 40 }, { distance: 60 }] };
+
+  it('un point en Suisse → OSRM directement, sans appel IGN ni warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fetchMock = vi.fn((url: string) => (url.includes('geopf') ? respond({}, false) : respond(OSRM_OK)));
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await geoService.roadDistanceKm(A, MJS)).toEqual({ km: 9.7, source: 'ROUTING' });
+    expect(await geoService.roadDistanceKm(MJS, A)).toEqual({ km: 9.7, source: 'ROUTING' });
+    const urls = fetchMock.mock.calls.map((c) => String(c[0]));
+    expect(urls.every((u) => u.includes('router.project-osrm.org'))).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('deux points en France → IGN d’abord', async () => {
+    const fetchMock = vi.fn((_url: string) =>
+      respond({ distance: 40.2, distanceUnit: 'kilometer', start: `${A.lng},${A.lat}`, end: `${B.lng},${B.lat}` }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await geoService.roadDistanceKm(A, B)).toEqual({ km: 40.2, source: 'ROUTING' });
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('data.geopf.fr/navigation/itineraire');
+  });
+
+  it('IGN rejeté pour aimantation : pas de warning (cas attendu)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        url.includes('geopf')
+          ? respond({ distance: 4.9, distanceUnit: 'kilometer', start: `${A.lng},${A.lat}`, end: '6.3,46.3' })
+          : respond(OSRM_OK),
+      ),
+    );
+    expect(await geoService.roadDistanceKm(A, B)).toEqual({ km: 9.7, source: 'ROUTING' });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('Suisse et OSRM KO → ESTIMATED (avec warning)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.stubGlobal('fetch', vi.fn(() => respond({}, false)));
+    const res = await geoService.roadDistanceKm(A, MJS);
+    expect(res.source).toBe('ESTIMATED');
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 });

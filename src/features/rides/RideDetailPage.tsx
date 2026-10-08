@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { useCurrentUser } from '@/app/session';
-import { formatDate, formatMoney, formatTime } from '@/domain/format';
+import { formatDate, formatMoney, formatTime, plural } from '@/domain/format';
 import { formatDistance } from '@/domain/geo';
 import type { Booking, Ride } from '@/domain/types';
 import { bookingService, rideService } from '@/services';
@@ -253,7 +253,7 @@ export default function RideDetailPage() {
                 icon="seat"
                 label="Places restantes"
                 value={left === 0 ? 'Complet' : `${left} sur ${ride.seatsTotal}`}
-                hint={`${ride.seatsTaken} passager${ride.seatsTaken > 1 ? 's' : ''} confirmé${ride.seatsTaken > 1 ? 's' : ''}`}
+                hint={`${ride.seatsTaken} ${plural(ride.seatsTaken, 'passager confirmé', 'passagers confirmés')}`}
               />
               <Fact
                 icon="leaf"

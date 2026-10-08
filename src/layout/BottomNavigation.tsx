@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
+import { plural } from '@/domain/format';
 import { cn, haptic, Icon } from '@/ui';
 import { isActive, MOBILE_NAV } from './navigation';
 
@@ -29,8 +30,8 @@ export function BottomNavigation({ pendingCount = 0 }: BottomNavigationProps) {
                 >
                   <span
                     className={cn(
-                      'inline-flex size-12 items-center justify-center rounded-[15px] bg-brand text-white shadow-brand transition-transform duration-150 group-active:scale-95',
-                      active && 'ring-2 ring-brand/25 ring-offset-2 ring-offset-surface',
+                      'inline-flex size-12 items-center justify-center rounded-[15px] bg-ink text-white shadow-raised transition-transform duration-150 group-active:scale-95',
+                      active && 'ring-2 ring-ink/25 ring-offset-2 ring-offset-surface',
                     )}
                   >
                     <Icon name={item.icon} size={24} strokeWidth={2} />
@@ -58,7 +59,7 @@ export function BottomNavigation({ pendingCount = 0 }: BottomNavigationProps) {
                   {badge > 0 && (
                     <span className="absolute -right-2 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[0.625rem] font-semibold text-white ring-2 ring-surface tabular">
                       {badge > 9 ? '9+' : badge}
-                      <span className="sr-only"> demandes en attente</span>
+                      <span className="sr-only"> {plural(badge, 'demande', 'demandes')} en attente</span>
                     </span>
                   )}
                 </span>

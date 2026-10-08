@@ -35,6 +35,14 @@ export function pickNextTrip(
   return best;
 }
 
+/**
+ * L'utilisateur est-il conducteur ? (consommation renseignée, trajet déjà publié, ou demandes en
+ * attente sur ses trajets). Conditionne l'affichage du bloc « Demandes à traiter » de l'accueil.
+ */
+export function isDriverUser(input: { consumptionLPer100: number | null | undefined; hasPublishedRides: boolean; pendingRequests?: number }): boolean {
+  return (input.consumptionLPer100 ?? 0) > 0 || input.hasPublishedRides || (input.pendingRequests ?? 0) > 0;
+}
+
 /** Trajets disponibles à mettre en avant : places libres (ou déjà demandés), hors refus ; ordre du service conservé. */
 export function pickNearbyRides(results: ReadonlyArray<RideSearchResult>, count = 3): RideSearchResult[] {
   return results

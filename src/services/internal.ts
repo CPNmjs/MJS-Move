@@ -196,6 +196,8 @@ export function toUserPrivate(snap: Snap): UserPrivate {
     homeAddress: d.homeAddress ? toAddress(d.homeAddress) : null,
     role: d.role === 'ADMIN' ? 'ADMIN' : 'USER',
     active: d.active === true,
+    // Champ absent (comptes antérieurs à la migration) → null.
+    approvedAt: toDateOrNull(d.approvedAt),
     vehicle: d.vehicle ? toVehicle(d.vehicle) : emptyVehicle(),
     lastTollCents: numOrNull(d.lastTollCents),
     createdAt: toDate(d.createdAt),

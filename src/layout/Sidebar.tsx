@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { authService } from '@/services';
 import type { UserPrivate } from '@/domain/types';
+import { plural } from '@/domain/format';
 import { cn, ConfirmDialog, Icon, IconButton, MjsLogo, useToast, UserAvatar } from '@/ui';
 import { ADMIN_NAV, DESKTOP_NAV, isActive, type NavItem } from './navigation';
 
@@ -12,15 +13,15 @@ export interface SidebarProps {
   pendingUsersCount?: number;
 }
 
-function NavLinkItem({ item, active, badge, badgeLabel = 'demandes en attente' }: { item: NavItem; active: boolean; badge?: number; badgeLabel?: string }) {
+function NavLinkItem({ item, active, badge, badgeLabel = ['demande en attente', 'demandes en attente'] }: { item: NavItem; active: boolean; badge?: number; badgeLabel?: [string, string] }) {
   if (item.primary) {
     return (
       <Link
         to={item.to}
         aria-current={active ? 'page' : undefined}
         className={cn(
-          'my-2 flex h-11 items-center gap-3 rounded-[12px] px-3 text-sm font-semibold text-white shadow-brand transition-colors',
-          active ? 'bg-brand-active' : 'bg-brand hover:bg-brand-hover',
+          'my-2 flex h-11 items-center gap-3 rounded-[12px] px-3 text-sm font-semibold text-white shadow-card transition-colors',
+          active ? 'bg-ink-soft' : 'bg-ink hover:bg-ink-soft',
         )}
       >
         <Icon name={item.icon} size={19} strokeWidth={2} />
@@ -43,7 +44,7 @@ function NavLinkItem({ item, active, badge, badgeLabel = 'demandes en attente' }
       {badge !== undefined && badge > 0 && (
         <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1.5 text-[0.6875rem] font-semibold text-white tabular">
           {badge}
-          <span className="sr-only"> {badgeLabel}</span>
+          <span className="sr-only"> {plural(badge, badgeLabel[0], badgeLabel[1])}</span>
         </span>
       )}
     </Link>
@@ -86,7 +87,7 @@ export function Sidebar({ user, pendingCount = 0, pendingUsersCount = 0 }: Sideb
                     item={item}
                     active={isActive(item, pathname)}
                     badge={item.to === '/admin/users' ? pendingUsersCount : undefined}
-                    badgeLabel="comptes en attente de validation"
+                    badgeLabel={['compte en attente de validation', 'comptes en attente de validation']}
                   />
                 </li>
               ))}

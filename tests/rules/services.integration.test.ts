@@ -101,8 +101,12 @@ describe.skipIf(!hasAuthEmulator)('services ↔ rules (intégration)', () => {
     expect(await adminService.countPendingUsers()).toBe(2);
     const pending = await adminService.listPendingUsers();
     expect(pending.map((u) => u.email).sort()).toEqual(['alice@mjs.test', 'bob@mjs.test']);
+    expect(pending.every((u) => u.approvedAt === null)).toBe(true);
     for (const u of pending) await adminService.setUserActive(u.id, true);
     expect(await adminService.countPendingUsers()).toBe(0);
+    const names = await adminService.resolveDisplayNames([pending[0]!.id, pending[0]!.id, 'admin-script', '']);
+    expect(Object.values(names)).toHaveLength(1);
+    expect(names[pending[0]!.id]).toMatch(/^(Alice|Bob) T\.$/);
 
     // Conducteur
     await expect(
@@ -233,6 +237,14 @@ describe.skipIf(!hasAuthEmulator)('services ↔ rules (intégration)', () => {
     const list = await s.adminService.listUsers({});
     expect(list.items).toHaveLength(3);
     const bob = list.items.find((u) => u.email === 'bob@mjs.test')!;
+    expect(bob.approvedAt).toBeInstanceOf(Date);
+    await s.adminService.setUserActive(bob.id, false);
+    // Désactivé ≠ en attente : n'apparaît pas dans la file de validation ; la réactivation conserve approvedAt.
+    expect(await s.adminService.countPendingUsers()).toBe(0);
+    expect(await s.adminService.listPendingUsers()).toHaveLength(0);
+    await s.adminService.setUserActive(bob.id, true);
+    const again = (await s.adminService.listUsers({})).items.find((u) => u.id === bob.id)!;
+    expect(again.approvedAt?.getTime()).toBe(bob.approvedAt?.getTime());
     await s.adminService.setUserActive(bob.id, false);
     await s.settingsService.updateSettings({ fuelPricePerLiterCents: 189 });
     const logs = await s.adminService.listAuditLogs({});

@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useCurrentUser } from '@/app/session';
-import { formatDate, formatDayLabel } from '@/domain/format';
+import { formatDate, formatDayLabel, plural } from '@/domain/format';
 import { toDayKey } from '@/domain/recurrence';
 import { rideService } from '@/services';
 import {
@@ -105,7 +105,7 @@ export default function SearchRidesPage() {
 
       <OfflineNotice />
 
-      <div className="grid gap-6 lg:grid-cols-[18rem_1fr] lg:items-start">
+      <div className="grid gap-6 lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start">
         {/* Filtres */}
         <aside className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 shadow-card lg:sticky lg:top-10" aria-label="Filtres">
           <div>
@@ -180,11 +180,11 @@ export default function SearchRidesPage() {
           ) : (
             <>
               <p className="mb-3 text-sm text-muted" aria-live="polite">
-                <span className="font-medium text-ink tabular">{list.length}</span> trajet{list.length > 1 ? 's' : ''}{' '}
+                <span className="font-medium text-ink tabular">{list.length}</span> {plural(list.length, 'trajet', 'trajets')}{' '}
                 {describePeriod(period, dateKey, today)}
                 {mjsOnly ? ' vers MJS' : ''} · triés par distance
               </p>
-              <ul className={cn('grid gap-3 xl:grid-cols-2', results.refreshing && 'opacity-60 transition-opacity')}>
+              <ul className={cn('grid grid-cols-1 gap-3 2xl:grid-cols-2', results.refreshing && 'opacity-60 transition-opacity')}>
                 {shown.map((r) => (
                   <li key={r.ride.id}>
                     <RideCard

@@ -3,6 +3,10 @@ import type { AppSettings } from '@/domain/types';
 import {
   applyUserValidated,
   AUDIT_ACTION_LABEL,
+  auditPersonLabel,
+  auditTargetLabel,
+  auditUids,
+  userAccountState,
   canEditUser,
   pendingUsersHint,
   co2Hypothesis,
@@ -50,6 +54,18 @@ describe('audit', () => {
     expect(describeAuditDetails({ details: { mjsAddress: JSON.stringify({ label: 'Rue X' }) } })).toBe('Adresse MJS : Rue X');
     expect(describeAuditDetails({ details: { inconnu: 3 } })).toBe('inconnu : 3');
     expect(describeAuditDetails({ details: {} })).toBe('');
+    expect(nbsp(describeAuditDetails({ details: { rideId: 'r1', passengerId: 'u2', amountCents: 500 } }))).toBe('Montant : 5.00 CHF');
+  });
+  it('remplace les uid par des noms (uid en infobulle)', () => {
+    const pay = { action: 'PAYMENT_RECEIVED' as const, actorId: 'drv', targetId: 'ride1_pax', details: { amountCents: 500 } };
+    const user = { action: 'USER_UPDATED' as const, actorId: 'adm', targetId: 'usr', details: { active: false } };
+    expect(auditUids([pay, user]).sort()).toEqual(['adm', 'drv', 'pax', 'usr']);
+    const names = { drv: 'Jean D.', pax: 'Zoé M.', adm: null };
+    expect(auditTargetLabel(pay, names)).toEqual({ label: 'Paiement de Zoé M.', title: 'ride1_pax' });
+    expect(auditPersonLabel('drv', names)).toEqual({ label: 'Jean D.', title: 'drv' });
+    expect(auditPersonLabel('adm', names).label).toBe('Compte inconnu');
+    expect(auditTargetLabel(user, names).label).toBe('…');
+    expect(auditTargetLabel({ action: 'SETTINGS_UPDATED', targetId: 'global', details: {} }, names).label).toBe('Paramètres globaux');
   });
 });
 
@@ -79,6 +95,14 @@ describe('utilisateurs', () => {
     expect(pendingUsersHint(0)).toBe('Aucun compte à valider');
     expect(pendingUsersHint(1)).toBe('1 compte à valider');
     expect(pendingUsersHint(4)).toBe('4 comptes à valider');
+  });
+  it('distingue en attente (jamais validé) et désactivé', () => {
+    expect(userAccountState({ active: true, approvedAt: null })).toBe('ACTIVE');
+    expect(userAccountState({ active: false, approvedAt: null })).toBe('PENDING');
+    expect(userAccountState({ active: false, approvedAt: new Date('2026-10-01') })).toBe('DISABLED');
+    const now = new Date('2026-10-08T10:00:00Z');
+    const out = applyUserValidated({ pending: [], all: [{ id: 'a', active: false, approvedAt: null }] }, 'a', now);
+    expect(out.all[0]).toEqual({ id: 'a', active: true, approvedAt: now });
   });
   it("empêche de modifier son propre compte", () => {
     expect(canEditUser('1', { id: '1' })).toBe(false);

@@ -37,28 +37,38 @@ export function PaymentCard({ payment, perspective, selectable, selected = false
     <article
       className={cn(
         cardClasses({ padding: 'none' }),
-        'overflow-hidden transition-[border-color,box-shadow] duration-150',
+        '@container overflow-hidden transition-[border-color,box-shadow] duration-150',
         selected && 'border-ink ring-1 ring-ink',
         className,
       )}
     >
-      <div className="flex items-center gap-3 p-4">
-        {selectable && (
-          <Checkbox
-            checked={selected}
-            onChange={(v) => onSelectedChange?.(v)}
-            aria-label={`Sélectionner le paiement de ${counterpart} (${formatMoney(payment.amountCents)})`}
-          />
-        )}
-        <UserAvatar name={counterpart} size="md" />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[0.9375rem] font-medium text-ink">{counterpart}</p>
-          <p className="truncate text-sm text-muted">
+      {/*
+        Mise en page pilotée par la largeur de la CARTE (container query) :
+        - carte large (≥ 26rem) : [case] avatar | nom + trajet | montant sur une ligne ;
+        - carte étroite : [case] avatar + montant/statut en haut, nom + trajet pleine largeur dessous.
+        Nom et trajet en line-clamp-2 (+ title) : jamais « Julien … » / « Annemas… ».
+      */}
+      <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2.5 p-4 @[26rem]:grid-cols-[auto_minmax(0,1fr)_auto]">
+        <div className="col-start-1 row-start-1 flex items-center gap-3">
+          {selectable && (
+            <Checkbox
+              checked={selected}
+              onChange={(v) => onSelectedChange?.(v)}
+              aria-label={`Sélectionner le paiement de ${counterpart} (${formatMoney(payment.amountCents)})`}
+            />
+          )}
+          <UserAvatar name={counterpart} size="md" />
+        </div>
+        <div className="col-span-2 row-start-2 min-w-0 @[26rem]:col-span-1 @[26rem]:col-start-2 @[26rem]:row-start-1">
+          <p className="line-clamp-2 text-[0.9375rem] font-medium leading-snug text-ink [overflow-wrap:anywhere]" title={counterpart}>
+            {counterpart}
+          </p>
+          <p className="line-clamp-2 text-sm text-muted [overflow-wrap:anywhere]" title={`${payment.rideLabel} · ${formatDate(payment.rideDate)}`}>
             <span className="sr-only">{relation} — </span>
             {payment.rideLabel} · {formatDate(payment.rideDate)}
           </p>
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-1.5">
+        <div className="col-start-2 row-start-1 flex flex-col items-end gap-1.5 justify-self-end @[26rem]:col-start-3">
           <span className={cn('font-display text-lg font-semibold leading-none tabular', cancelled ? 'text-faint line-through' : 'text-ink')}>
             {formatMoney(payment.amountCents)}
           </span>

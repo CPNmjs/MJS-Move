@@ -5,7 +5,7 @@
 import { useState, type Dispatch, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { Address, AppSettings, RideSnapshot, VehicleProfile } from '@/domain/types';
-import { formatDate, formatDayLabel, formatMoney, formatTime } from '@/domain/format';
+import { formatDate, formatDayLabel, formatMoney, formatTime, plural } from '@/domain/format';
 import { formatDistance } from '@/domain/geo';
 import { MAX_OCCURRENCES, toDayKey } from '@/domain/recurrence';
 import type { SnapshotWarning } from '@/domain/pricing';
@@ -330,7 +330,7 @@ export function ScheduleStep({ state, dispatch, occurrences }: StepProps & { occ
           </div>
           <div className="rounded-[12px] bg-sunken px-3.5 py-3 text-sm" aria-live="polite">
             <p className="font-medium text-ink">
-              {n === 0 ? 'Aucun trajet à venir sur cette période' : `${n} trajet${n > 1 ? 's' : ''} ser${n > 1 ? 'ont' : 'a'} créé${n > 1 ? 's' : ''}`}
+              {n === 0 ? 'Aucun trajet à venir sur cette période' : `${n} ${plural(n, 'trajet sera créé', 'trajets seront créés')}`}
             </p>
             {n > 0 && (
               <p className="mt-1 text-muted">
@@ -425,7 +425,7 @@ function scheduleLabel(state: OfferState, occurrences: DepartureDatesResult): st
     .map((w) => w.long.toLowerCase())
     .join(', ');
   const n = occurrences.dates.length;
-  return `${days} à ${formatTime(first)} — ${n} trajet${n > 1 ? 's' : ''}`;
+  return `${days} à ${formatTime(first)} — ${n} ${plural(n, 'trajet', 'trajets')}`;
 }
 
 export function Recap({ state, occurrences, onEdit }: { state: OfferState; occurrences: DepartureDatesResult; onEdit: (step: number) => void }) {

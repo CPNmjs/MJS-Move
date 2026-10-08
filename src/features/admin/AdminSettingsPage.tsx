@@ -4,7 +4,7 @@
  * `@/domain/pricing` (via adminModel). Les trajets déjà publiés gardent leur snapshot figé.
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { formatDate, formatFuelPrice, formatMoney } from '@/domain/format';
+import { formatDate, formatFuelPrice, formatMoney, plural } from '@/domain/format';
 import { geoService, settingsService, type AppSettings, type RoundingRule } from '@/services';
 import {
   AddressInput,
@@ -322,7 +322,7 @@ export default function AdminSettingsPage() {
             <p className="mt-4 text-xs font-medium uppercase tracking-wide text-muted">Participation par passager</p>
             <dl className="mt-2 space-y-1.5 text-sm">
               {preview.shares.map((s) => (
-                <PreviewRow key={s.passengers} label={`${s.passengers} passager${s.passengers > 1 ? 's' : ''}`} value={formatMoney(s.cents)} />
+                <PreviewRow key={s.passengers} label={`${s.passengers} ${plural(s.passengers, 'passager', 'passagers')}`} value={formatMoney(s.cents)} />
               ))}
             </dl>
             <p className="mt-3 text-xs text-muted">Coefficient de distance 1, arrondi « {lowerFirst(ROUNDING_LABEL[draft.rounding])} ».</p>

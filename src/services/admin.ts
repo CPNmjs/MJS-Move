@@ -12,12 +12,15 @@
  *                    dans une voiture moyenne émettant ~120 g CO₂/km ; champ `passengerKm` écrit à la clôture).
  */
 import {
+  documentId,
   getAggregateFromServer,
   getCountFromServer,
   getDocs,
   limit,
   orderBy,
   query,
+  runTransaction,
+  serverTimestamp,
   startAfter,
   sum,
   Timestamp,
@@ -31,11 +34,13 @@ import { AppError, type AdminService } from './contracts';
 import {
   COL,
   colRef,
+  chunk,
   docRef,
   guard,
   isCursor,
   PAGE_SIZE,
   requireUid,
+  shortName,
   toAuditLog,
   toPage,
   toRide,
@@ -44,6 +49,13 @@ import {
 
 /** Facteur d'émission indicatif (kg CO₂ par km et par voiture évitée). */
 export const CO2_KG_PER_KM = 0.12;
+
+/** Cache mémoire (session) des noms affichés : uid → "Prénom N.". */
+const displayNameCache = new Map<string, string>();
+
+/** Comptes jamais validés (index composite users : active, approvedAt, createdAt). */
+const pendingUsersQuery = () =>
+  query(colRef(COL.users), where('active', '==', false), where('approvedAt', '==', null));
 
 export const adminService: AdminService = {
   async listUsers({ cursor }) {
@@ -56,33 +68,73 @@ export const adminService: AdminService = {
     });
   },
 
+  /** En attente = jamais validé (active == false ET approvedAt == null). Un compte désactivé n'y figure pas. */
   async listPendingUsers() {
     return guard(async () => {
-      const snap = await getDocs(
-        query(colRef(COL.users), where('active', '==', false), orderBy('createdAt', 'asc'), limit(50)),
-      );
+      const snap = await getDocs(query(pendingUsersQuery(), orderBy('createdAt', 'asc'), limit(50)));
       return snap.docs.map(toUserPrivate);
     });
   },
 
   async countPendingUsers() {
     return guard(async () => {
-      const agg = await getCountFromServer(query(colRef(COL.users), where('active', '==', false)));
+      const agg = await getCountFromServer(pendingUsersQuery());
       return agg.data().count;
     });
   },
 
-  /** Active (validation d'inscription) ou désactive un compte : users + publicProfiles + audit USER_UPDATED. */
+  /**
+   * Active (validation d'inscription / réactivation) ou désactive un compte :
+   * users + publicProfiles + audit USER_UPDATED, en transaction.
+   * La première activation pose `approvedAt` (jamais réécrit ensuite).
+   */
   async setUserActive(uid, active) {
     const me = requireUid();
     if (uid === me && !active) throw new AppError('NOT_ALLOWED', 'Vous ne pouvez pas désactiver votre propre compte.');
-    await guard(async () => {
-      const batch = writeBatch(db);
-      batch.update(docRef(COL.users, uid), { active });
-      batch.update(docRef(COL.publicProfiles, uid), { active });
-      appendAudit(batch, { action: 'USER_UPDATED', actorId: me, targetId: uid, details: { active } });
-      await batch.commit();
-    });
+    await guard(() =>
+      runTransaction(db, async (tx) => {
+        const ref = docRef(COL.users, uid);
+        const snap = await tx.get(ref);
+        if (!snap.exists()) throw new AppError('UNKNOWN', 'Utilisateur introuvable.');
+        const firstApproval = active && (snap.data().approvedAt ?? null) === null;
+        tx.update(ref, firstApproval ? { active, approvedAt: serverTimestamp() } : { active });
+        tx.update(docRef(COL.publicProfiles, uid), { active });
+        appendAudit(tx, {
+          action: 'USER_UPDATED',
+          actorId: me,
+          targetId: uid,
+          details: firstApproval ? { active, approved: true } : { active },
+        });
+      }),
+    );
+  },
+
+  /** uid → "Prénom N." via publicProfiles (lots de 30, cache mémoire). Les uid inconnus sont absents du résultat. */
+  async resolveDisplayNames(uids) {
+    const wanted = [...new Set(uids)].filter((u) => typeof u === 'string' && u.length > 0 && !u.includes('/'));
+    const missing = wanted.filter((u) => !displayNameCache.has(u));
+    if (missing.length > 0) {
+      await guard(async () => {
+        const snaps = await Promise.all(
+          chunk(missing, 30).map((ids) => getDocs(query(colRef(COL.publicProfiles), where(documentId(), 'in', ids)))),
+        );
+        for (const snap of snaps) {
+          for (const d of snap.docs) {
+            const data = d.data();
+            const first = typeof data.firstName === 'string' ? data.firstName : '';
+            const last = typeof data.lastName === 'string' ? data.lastName : '';
+            const name = shortName(first, last);
+            if (name) displayNameCache.set(d.id, name);
+          }
+        }
+      });
+    }
+    const out: Record<string, string> = {};
+    for (const u of wanted) {
+      const name = displayNameCache.get(u);
+      if (name) out[u] = name;
+    }
+    return out;
   },
 
   async setUserRole(uid, role) {

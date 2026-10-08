@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import type { Booking, Ride } from '@/domain/types';
-import { formatDate, formatDateTime, formatMoney, formatTime } from '@/domain/format';
+import { formatDate, formatDateTime, formatMoney, formatTime, plural } from '@/domain/format';
 import { formatDistance } from '@/domain/geo';
 import { useCurrentUser } from '@/app/session';
 import { notifyCountsChanged } from '@/layout/usePendingRequests';
@@ -296,7 +296,7 @@ export default function MyRideDetailPage() {
               description={
                 full
                   ? 'Votre trajet est complet : vous ne pouvez plus accepter de demande.'
-                  : `${ride.seatsTotal - ride.seatsTaken} place${ride.seatsTotal - ride.seatsTaken > 1 ? 's' : ''} encore disponible${ride.seatsTotal - ride.seatsTaken > 1 ? 's' : ''}.`
+                  : `${ride.seatsTotal - ride.seatsTaken} ${plural(ride.seatsTotal - ride.seatsTaken, 'place encore disponible', 'places encore disponibles')}.`
               }
             >
               {groups.pending.length === 0 ? (
@@ -375,7 +375,7 @@ export default function MyRideDetailPage() {
             </InfoRow>
             <InfoRow icon="seat" label="Places">
               <span className="tabular">
-                {ride.seatsTaken}/{ride.seatsTotal} occupée{ride.seatsTaken > 1 ? 's' : ''}
+                {ride.seatsTaken} {plural(ride.seatsTaken, 'occupée', 'occupées')} sur {ride.seatsTotal}
               </span>
             </InfoRow>
             {ride.vehicleLabel && (
@@ -424,7 +424,7 @@ export default function MyRideDetailPage() {
         title="Annuler ce trajet ?"
         message={
           activeBookings > 0
-            ? `Les ${activeBookings} demande${activeBookings > 1 ? 's' : ''} et réservation${activeBookings > 1 ? 's' : ''} en cours seront annulées. Cette action est définitive.`
+            ? `${plural(activeBookings, 'La demande ou réservation en cours sera annulée', `Les ${activeBookings} demandes et réservations en cours seront annulées`)}. Cette action est définitive.`
             : 'Le trajet ne sera plus proposé à vos collègues. Cette action est définitive.'
         }
         confirmLabel="Annuler le trajet"
@@ -439,7 +439,7 @@ export default function MyRideDetailPage() {
         title="Clôturer ce trajet ?"
         message={
           ride.seatsTaken > 0
-            ? `Les participations des ${ride.seatsTaken} passager${ride.seatsTaken > 1 ? 's' : ''} confirmé${ride.seatsTaken > 1 ? 's' : ''} seront calculées puis figées, et les paiements « en attente » seront créés. Les demandes encore en attente seront annulées. Cette action est définitive.`
+            ? `${plural(ride.seatsTaken, 'La participation du passager confirmé sera calculée puis figée', `Les participations des ${ride.seatsTaken} passagers confirmés seront calculées puis figées`)}, et les paiements « en attente » seront créés. Les demandes encore en attente seront annulées. Cette action est définitive.`
             : 'Aucun passager confirmé : le trajet sera clôturé sans paiement. Les demandes en attente seront annulées.'
         }
         confirmLabel="Clôturer"

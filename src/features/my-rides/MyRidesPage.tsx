@@ -17,7 +17,8 @@ import {
   Tabs,
   useToast,
 } from '@/ui';
-import { appendUnique, ridesToClose, ridesWithPendingRequests } from './myRidesModel';
+import { plural } from '@/domain/format';
+import { appendUnique, ridesToClose, ridesWithPendingRequests, splitDriverRides } from './myRidesModel';
 
 type TabId = 'upcoming' | 'history';
 
@@ -74,11 +75,14 @@ function useDriverRides(upcoming: boolean) {
 
 function RideList({
   list,
+  items,
   emptyTitle,
   emptyDescription,
   emptyAction,
 }: {
   list: ReturnType<typeof useDriverRides>;
+  /** Trajets à afficher (filtrés), la pagination reste celle de list. */
+  items: Ride[];
   emptyTitle: string;
   emptyDescription: string;
   emptyAction?: ReactNode;
@@ -98,11 +102,11 @@ function RideList({
       />
     );
   }
-  if (list.items.length === 0) return <EmptyState icon="car" title={emptyTitle} description={emptyDescription} action={emptyAction} />;
+  if (items.length === 0 && list.cursor === null) return <EmptyState icon="car" title={emptyTitle} description={emptyDescription} action={emptyAction} />;
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        {list.items.map((r) => (
+        {items.map((r) => (
           <RideCard key={r.id} ride={r} perspective="driver" to={`/my-rides/${r.id}`} />
         ))}
       </div>
@@ -138,6 +142,7 @@ export default function MyRidesPage() {
     };
   }, []);
 
+  const split = splitDriverRides(upcoming.items, history.items);
   const withPending = ridesWithPendingRequests(upcoming.items, history.items);
   const shownPending = withPending.reduce((s, r) => s + r.pendingCount, 0);
   const toClose = ridesToClose(history.items);
@@ -183,9 +188,8 @@ export default function MyRidesPage() {
           <div className="flex items-start gap-3 rounded-card border border-line bg-gold-soft/60 p-4 text-sm text-gold-ink">
             <Icon name="clock" size={18} className="mt-0.5 shrink-0" />
             <p>
-              {toClose.length === 1 ? '1 trajet passé est' : `${toClose.length} trajets passés sont`} encore ouvert
-              {toClose.length > 1 ? 's' : ''} : clôturez-
-              {toClose.length > 1 ? 'les' : 'le'} pour figer les participations et créer les paiements.{' '}
+              {toClose.length} {plural(toClose.length, 'trajet passé est encore ouvert', 'trajets passés sont encore ouverts')} : clôturez-
+              {plural(toClose.length, 'le', 'les')} pour figer les participations et créer les paiements.{' '}
               <button type="button" className="font-semibold underline underline-offset-2" onClick={() => setTab('history')}>
                 Voir l’historique
               </button>
@@ -208,6 +212,7 @@ export default function MyRidesPage() {
           <TabPanel idPrefix="my-rides" id="upcoming" active={tab === 'upcoming'}>
             <RideList
               list={upcoming}
+              items={split.upcoming}
               emptyTitle="Aucun trajet à venir"
               emptyDescription="Proposez un trajet vers MJS : vos collègues pourront demander une place."
               emptyAction={
@@ -218,7 +223,7 @@ export default function MyRidesPage() {
             />
           </TabPanel>
           <TabPanel idPrefix="my-rides" id="history" active={tab === 'history'}>
-            <RideList list={history} emptyTitle="Aucun trajet passé" emptyDescription="Vos trajets effectués, clôturés ou annulés apparaîtront ici." />
+            <RideList list={history} items={split.history} emptyTitle="Aucun trajet passé" emptyDescription="Vos trajets effectués, clôturés ou annulés apparaîtront ici." />
           </TabPanel>
         </div>
       </div>

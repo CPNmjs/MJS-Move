@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { assertFails, assertSucceeds, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import {
   addDoc,
@@ -11,10 +11,11 @@ import {
   serverTimestamp,
   where,
   setDoc,
+  Timestamp,
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { createEnv, dbAnon, dbAs, HOME, MJS, seed, seedUser } from './helpers';
+import { createEnv, dbAnon, dbAs, HOME, MJS, seed, seedUser, userData } from './helpers';
 
 let env: RulesTestEnvironment;
 
@@ -36,6 +37,7 @@ const newUser = (uid: string, overrides: Record<string, unknown> = {}) => ({
   homeAddress: null,
   role: 'USER',
   active: false,
+  approvedAt: null,
   vehicle: { label: null, consumptionLPer100: null, maxPassengers: null, annualParkingCostCents: null },
   lastTollCents: null,
   createdAt: serverTimestamp(),
@@ -143,6 +145,59 @@ describe('users / publicProfiles', () => {
     batch.update(doc(adb, 'publicProfiles', 'pending'), { active: true });
     await assertSucceeds(batch.commit());
     await assertSucceeds(getDoc(doc(dbAs(env, 'pending'), 'rides', 'r1')));
+  });
+
+  it('approvedAt : null obligatoire à la création, jamais modifiable par le propriétaire', async () => {
+    const db = dbAs(env, 'alice');
+    const { approvedAt: _omit, ...withoutApprovedAt } = newUser('alice');
+    await assertFails(setDoc(doc(db, 'users', 'alice'), withoutApprovedAt));
+    await assertFails(setDoc(doc(db, 'users', 'alice'), newUser('alice', { approvedAt: serverTimestamp() })));
+    await assertSucceeds(setDoc(doc(db, 'users', 'alice'), newUser('alice')));
+    await assertFails(updateDoc(doc(db, 'users', 'alice'), { approvedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(db, 'users', 'alice'), { approvedAt: serverTimestamp(), active: true }));
+    // Un utilisateur actif (non admin) ne peut pas non plus toucher approvedAt (le sien ou celui d'un autre).
+    await seedUser(env, 'bob');
+    await seedUser(env, 'pending', { active: false });
+    await assertFails(updateDoc(doc(dbAs(env, 'bob'), 'users', 'bob'), { approvedAt: null }));
+    await assertFails(updateDoc(doc(dbAs(env, 'bob'), 'users', 'pending'), { approvedAt: serverTimestamp(), active: true }));
+  });
+
+  it("approvedAt : l'ADMIN le pose une seule fois, à l'activation, à l'heure serveur", async () => {
+    await seedUser(env, 'admin', { role: 'ADMIN' });
+    await seedUser(env, 'pending', { active: false });
+    await seedUser(env, 'disabled', { active: false, approvedAt: Timestamp.fromMillis(Date.now() - 86_400_000) });
+    const adb = dbAs(env, 'admin');
+    // Désactivation avec approvedAt, ou date arbitraire : refusées
+    await assertFails(updateDoc(doc(adb, 'users', 'pending'), { approvedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(adb, 'users', 'pending'), { active: true, approvedAt: Timestamp.fromMillis(0) }));
+    // Première validation
+    await assertSucceeds(updateDoc(doc(adb, 'users', 'pending'), { active: true, approvedAt: serverTimestamp() }));
+    // Déjà validé : ni écrasement ni remise à null
+    await assertFails(updateDoc(doc(adb, 'users', 'pending'), { approvedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(adb, 'users', 'pending'), { active: false, approvedAt: null }));
+    await assertFails(updateDoc(doc(adb, 'users', 'disabled'), { active: true, approvedAt: serverTimestamp() }));
+    // Réactivation d'un compte désactivé : active seul
+    await assertSucceeds(updateDoc(doc(adb, 'users', 'disabled'), { active: true }));
+    // Compte ancien sans champ approvedAt : l'ADMIN peut le poser à l'activation
+    await seed(env, async (db) => {
+      const { approvedAt: _omit, ...legacy } = userData('legacy', { active: false });
+      await setDoc(doc(db, 'users', 'legacy'), legacy);
+    });
+    await assertSucceeds(updateDoc(doc(adb, 'users', 'legacy'), { active: true, approvedAt: serverTimestamp() }));
+  });
+
+  it('en attente (approvedAt == null) vs désactivé (approvedAt posé) : requêtes ADMIN', async () => {
+    await seedUser(env, 'admin', { role: 'ADMIN' });
+    await seedUser(env, 'active1');
+    await seedUser(env, 'pending', { active: false });
+    await seedUser(env, 'disabled', { active: false, approvedAt: Timestamp.now() });
+    const q = query(collection(dbAs(env, 'admin'), 'users'), where('active', '==', false), where('approvedAt', '==', null));
+    const snap = await assertSucceeds(getDocs(q));
+    expect(snap.docs.map((d) => d.id)).toEqual(['pending']);
+    // Un non-admin ne peut pas lister
+    await assertFails(
+      getDocs(query(collection(dbAs(env, 'active1'), 'users'), where('active', '==', false), where('approvedAt', '==', null))),
+    );
   });
 
   it('suppression interdite', async () => {

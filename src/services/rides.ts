@@ -30,6 +30,7 @@ import {
   withUpdatedToll,
 } from '../domain/pricing';
 import { toDayKey } from '../domain/recurrence';
+import { plural } from '../domain/format';
 import { appendAudit } from './audit';
 import { AppError, type RideSearchResult, type RideService } from './contracts';
 import {
@@ -92,7 +93,7 @@ export const rideService: RideService = {
         throw new AppError('MISSING_VEHICLE', 'Renseignez la consommation de votre véhicule dans votre profil.');
       }
       if (user.vehicle.maxPassengers !== null && seats > user.vehicle.maxPassengers) {
-        throw new AppError('NOT_ALLOWED', `Votre véhicule est limité à ${user.vehicle.maxPassengers} passager(s).`);
+        throw new AppError('NOT_ALLOWED', `Votre véhicule est limité à ${user.vehicle.maxPassengers} ${plural(user.vehicle.maxPassengers, 'passager', 'passagers')}.`);
       }
       const snapshot = buildRideSnapshot({
         settings,

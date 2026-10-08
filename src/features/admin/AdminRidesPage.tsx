@@ -1,6 +1,6 @@
 /** Administration — trajets (§31) : consultation filtrée par statut, modération (annulation d'un trajet ouvert). */
 import { useCallback, useState } from 'react';
-import { formatDateTime, formatMoney } from '@/domain/format';
+import { formatDateTime, formatMoney, plural } from '@/domain/format';
 import { formatDistance } from '@/domain/geo';
 import { adminService, rideService, type Ride, type RideStatus } from '@/services';
 import {
@@ -150,7 +150,10 @@ function RideDetail({ ride }: { ride: Ride }) {
     ['Zone de départ', ride.departure.label],
     ['Destination', ride.destination.label],
     ['Distance routière', `${formatDistance(ride.snapshot.roadDistanceKm)}${ride.snapshot.distanceSource === 'ESTIMATED' ? ' (estimée)' : ''}`],
-    ['Passagers', `${ride.seatsTaken}/${ride.seatsTotal} confirmé(s) · ${ride.pendingCount} demande(s) en attente`],
+    [
+      'Passagers',
+      `${ride.seatsTaken}/${ride.seatsTotal} ${plural(ride.seatsTaken, 'confirmé', 'confirmés')} · ${ride.pendingCount} ${plural(ride.pendingCount, 'demande', 'demandes')} en attente`,
+    ],
     ['Publié le', formatDateTime(ride.createdAt)],
   ];
   if (ride.completedAt) rows.push(['Clôturé le', formatDateTime(ride.completedAt)]);

@@ -69,7 +69,7 @@ export const authService: AuthService = {
         homeAddress: null,
         role: 'USER',
         active: false, // validation par un ADMIN requise
-
+        approvedAt: null, // posé par l'ADMIN à la première validation
         vehicle: emptyVehicle(),
         lastTollCents: null,
         createdAt: serverTimestamp(),

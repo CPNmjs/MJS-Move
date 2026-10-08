@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useRef } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useCurrentUser } from '@/app/session';
+import { plural } from '@/domain/format';
 import { MjsEmblem, SkeletonList, Skeleton } from '@/ui';
 import { BottomNavigation } from './BottomNavigation';
 import { Sidebar } from './Sidebar';
@@ -65,7 +66,7 @@ export function AppShell() {
               {pendingUsers > 0 && (
                 <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[0.625rem] font-semibold normal-case tracking-normal text-white tabular">
                   {pendingUsers}
-                  <span className="sr-only"> comptes en attente de validation</span>
+                  <span className="sr-only"> {plural(pendingUsers, 'compte', 'comptes')} en attente de validation</span>
                 </span>
               )}
             </Link>

@@ -9,7 +9,7 @@ import {
   calculateTripCost,
   computeWorkingDays,
 } from '@/domain/pricing';
-import { formatFuelPrice, formatMoney } from '@/domain/format';
+import { formatFuelPrice, formatMoney, plural } from '@/domain/format';
 import type { AppSettings, AuditAction, AuditLog, RoundingRule, UserPrivate } from '@/domain/types';
 
 // ---------------------------------------------------------------- Audit
@@ -61,6 +61,8 @@ const DETAIL_LABEL: Record<string, string> = {
   tollCents: 'Péage',
   previousStatus: 'Statut précédent',
   rideId: 'Trajet',
+  approved: 'Première validation',
+  via: 'Source',
 };
 
 const CENTS_KEYS = new Set(['amountCents', 'fuelPricePerLiterCents', 'tollCents', 'tripCostCents', 'totalCents']);
@@ -97,11 +99,93 @@ function formatDetailValue(key: string, value: string | number | boolean | null)
   return value;
 }
 
+/** Clés de détails déjà représentées par la cible (nom du passager, trajet) : non répétées dans le texte. */
+const DETAIL_HIDDEN = new Set(['passengerId', 'rideId']);
+
 /** Détails d'une entrée d'audit en texte FR lisible (« Montant : 4.16 CHF · Compte : désactivé »). */
 export function describeAuditDetails(log: Pick<AuditLog, 'details'>): string {
   return Object.entries(log.details)
+    .filter(([k]) => !DETAIL_HIDDEN.has(k))
     .map(([k, v]) => `${DETAIL_LABEL[k] ?? k} : ${formatDetailValue(k, v)}`)
     .join(' · ');
+}
+
+const BOOKING_LIKE: ReadonlySet<AuditAction> = new Set(['BOOKING_ACCEPTED', 'BOOKING_REJECTED', 'PAYMENT_RECEIVED', 'PAYMENT_CANCELLED']);
+
+/**
+ * Passager concerné par une entrée d'audit : `details.passengerId`, sinon déduit de l'id
+ * déterministe de réservation / paiement (`{rideId}_{passengerId}`).
+ */
+export function auditPassengerId(log: Pick<AuditLog, 'action' | 'targetId' | 'details'>): string | null {
+  const fromDetails = log.details.passengerId;
+  if (typeof fromDetails === 'string' && fromDetails) return fromDetails;
+  if (BOOKING_LIKE.has(log.action)) {
+    const i = log.targetId.lastIndexOf('_');
+    if (i > 0 && i < log.targetId.length - 1) return log.targetId.slice(i + 1);
+  }
+  return null;
+}
+
+/** uid à résoudre en noms pour une liste d'entrées (auteurs, passagers, comptes ciblés), dédoublonnés. */
+export function auditUids(logs: ReadonlyArray<Pick<AuditLog, 'action' | 'actorId' | 'targetId' | 'details'>>): string[] {
+  const set = new Set<string>();
+  for (const log of logs) {
+    if (log.actorId && log.actorId !== 'admin-script') set.add(log.actorId);
+    const p = auditPassengerId(log);
+    if (p) set.add(p);
+    if (log.action === 'USER_UPDATED' && log.targetId) set.add(log.targetId);
+  }
+  return [...set];
+}
+
+export interface AuditPartyLabel {
+  /** Texte affiché (nom lisible). */
+  label: string;
+  /** Identifiant technique (infobulle). */
+  title: string;
+}
+
+/**
+ * Noms résolus par uid : string = nom, null = introuvable (compte supprimé, script…),
+ * absent = résolution en cours.
+ */
+export type AuditNames = Readonly<Record<string, string | null>>;
+
+function nameOf(uid: string, names: AuditNames, unknown: string): string {
+  const n = names[uid];
+  return n === undefined ? '…' : (n ?? unknown);
+}
+
+/** Nom d'une personne à partir de son uid (« Compte inconnu » si introuvable, « … » pendant la résolution). */
+export function auditPersonLabel(uid: string, names: AuditNames): AuditPartyLabel {
+  if (uid === 'admin-script') return { label: 'Script d’administration', title: uid };
+  return { label: nameOf(uid, names, 'Compte inconnu'), title: uid };
+}
+
+/** Cible lisible d'une entrée d'audit (« Réservation de Jean D. », « Trajet », « Paramètres globaux »…). */
+export function auditTargetLabel(
+  log: Pick<AuditLog, 'action' | 'targetId' | 'details'>,
+  names: AuditNames,
+): AuditPartyLabel {
+  const passengerId = auditPassengerId(log);
+  const passenger = passengerId ? nameOf(passengerId, names, 'passager inconnu') : null;
+  switch (log.action) {
+    case 'USER_UPDATED':
+      return auditPersonLabel(log.targetId, names);
+    case 'SETTINGS_UPDATED':
+      return { label: 'Paramètres globaux', title: log.targetId };
+    case 'RIDE_CANCELLED':
+    case 'RIDE_COMPLETED':
+      return { label: 'Trajet', title: log.targetId };
+    case 'BOOKING_ACCEPTED':
+    case 'BOOKING_REJECTED':
+      return { label: passenger ? `Réservation de ${passenger}` : 'Réservation', title: log.targetId };
+    case 'PAYMENT_RECEIVED':
+    case 'PAYMENT_CANCELLED':
+      return { label: passenger ? `Paiement de ${passenger}` : 'Paiement', title: log.targetId };
+    default:
+      return { label: log.targetId, title: log.targetId };
+  }
 }
 
 // ---------------------------------------------------------------- Utilisateurs
@@ -128,20 +212,32 @@ export function filterUsers<T extends Pick<UserPrivate, 'firstName' | 'lastName'
  * Après validation d'un compte en attente : le retire de la file d'attente et le marque actif
  * dans la liste générale (s'il y est chargé).
  */
-export function applyUserValidated<T extends Pick<UserPrivate, 'id' | 'active'>>(
+export function applyUserValidated<T extends Pick<UserPrivate, 'id' | 'active'> & Partial<Pick<UserPrivate, 'approvedAt'>>>(
   lists: { pending: readonly T[]; all: readonly T[] },
   uid: string,
+  now: Date = new Date(),
 ): { pending: T[]; all: T[] } {
   return {
     pending: lists.pending.filter((u) => u.id !== uid),
-    all: lists.all.map((u) => (u.id === uid ? { ...u, active: true } : u)),
+    all: lists.all.map((u) => (u.id === uid ? { ...u, active: true, ...('approvedAt' in u && u.approvedAt == null ? { approvedAt: now } : {}) } : u)),
   };
+}
+
+export type UserAccountState = 'ACTIVE' | 'PENDING' | 'DISABLED';
+
+/**
+ * État d'un compte : actif ; en attente (jamais validé : inactif ET approvedAt null) ;
+ * désactivé (inactif après une première validation).
+ */
+export function userAccountState(u: Pick<UserPrivate, 'active'> & Partial<Pick<UserPrivate, 'approvedAt'>>): UserAccountState {
+  if (u.active) return 'ACTIVE';
+  return u.approvedAt == null ? 'PENDING' : 'DISABLED';
 }
 
 /** Libellé du compteur de comptes en attente (« Aucun », « 1 compte », « 3 comptes »). */
 export function pendingUsersHint(n: number): string {
   if (n <= 0) return 'Aucun compte à valider';
-  return n === 1 ? '1 compte à valider' : `${n} comptes à valider`;
+  return `${n} ${plural(n, 'compte à valider', 'comptes à valider')}`;
 }
 
 /** Un administrateur ne peut ni modifier son propre rôle, ni désactiver son propre compte. */

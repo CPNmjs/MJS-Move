@@ -115,11 +115,20 @@ export interface PaymentService {
 
 export interface AdminService {
   listUsers(params: { cursor?: unknown }): Promise<Page<UserPrivate>>;
-  /** Comptes en attente de validation (active == false), plus anciens d'abord, max 50. */
+  /**
+   * Comptes en attente de validation (jamais validés : active == false ET approvedAt == null),
+   * plus anciens d'abord, max 50. Un compte désactivé (approvedAt != null) n'en fait pas partie.
+   */
   listPendingUsers(): Promise<UserPrivate[]>;
   /** Nombre de comptes en attente de validation (agrégat count, pas de lecture). */
   countPendingUsers(): Promise<number>;
+  /** active=true : valide (1re fois → pose approvedAt) ou réactive ; active=false : désactive. */
   setUserActive(uid: string, active: boolean): Promise<void>;
+  /**
+   * Noms lisibles "Prénom N." pour des uid (auteurs/cibles de l'audit…), via publicProfiles,
+   * par lots de 30 avec cache mémoire. Les uid inconnus (supprimés, "admin-script"…) sont absents du résultat.
+   */
+  resolveDisplayNames(uids: string[]): Promise<Record<string, string>>;
   setUserRole(uid: string, role: UserPrivate['role']): Promise<void>;
   listRides(params: { status?: Ride['status']; cursor?: unknown }): Promise<Page<Ride>>;
   dashboardStats(): Promise<{

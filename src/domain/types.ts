@@ -53,6 +53,11 @@ export interface UserPrivate {
   homeAddress: Address | null; // obligatoire après onboarding
   role: Role;
   active: boolean;
+  /**
+   * Date de la première validation par un ADMIN (posée une seule fois, jamais écrasée).
+   * null = jamais validé. En attente = !active && approvedAt == null ; désactivé = !active && approvedAt != null.
+   */
+  approvedAt: Date | null;
   vehicle: VehicleProfile;
   lastTollCents: number | null; // dernier péage saisi (pré-remplissage)
   createdAt: Date;

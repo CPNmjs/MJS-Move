@@ -2,6 +2,7 @@
  * Logique d'affichage des paiements (§26-§29) — fonctions pures, testées (paymentsModel.test.ts).
  * Aucune formule tarifaire ici : on ne fait qu'agréger des montants déjà figés à la clôture.
  */
+import { plural } from '@/domain/format';
 import type { Payment, PaymentStatus } from '@/domain/types';
 import type { PaymentTotals } from '@/services';
 
@@ -109,7 +110,7 @@ export function keyFigures(perspective: PaymentPerspective, t: PaymentTotals): K
 
 /** Libellé « 3 trajets » / « 1 trajet ». */
 export function ridesCountLabel(n: number): string {
-  return `${n} trajet${n > 1 ? 's' : ''}`;
+  return `${n} ${plural(n, 'trajet', 'trajets')}`;
 }
 
 // --- Mémorisation du dernier point de vue (confort par appareil, best effort) ---

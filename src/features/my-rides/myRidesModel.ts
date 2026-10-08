@@ -114,6 +114,20 @@ export function ridesToClose(rides: ReadonlyArray<Ride>, now: Date = new Date())
   return rides.filter((r) => r.status === 'OPEN' && r.departureAt.getTime() <= now.getTime());
 }
 
+/**
+ * Répartit les trajets du conducteur entre les onglets :
+ * - « À venir » = trajets OPEN au départ futur (requête `upcoming: true` filtrée) ;
+ * - « Historique » = trajets terminés / annulés au départ futur (clôturés ou annulés en avance,
+ *   plus récents d'abord) puis la liste des départs passés (tous statuts, ordre du service).
+ */
+export function splitDriverRides(upcomingRaw: ReadonlyArray<Ride>, pastRaw: ReadonlyArray<Ride>): { upcoming: Ride[]; history: Ride[] } {
+  const upcoming = upcomingRaw.filter((r) => r.status === 'OPEN');
+  const closedEarly = upcomingRaw
+    .filter((r) => r.status !== 'OPEN')
+    .sort((a, b) => b.departureAt.getTime() - a.departureAt.getTime());
+  return { upcoming, history: appendUnique(closedEarly, pastRaw) };
+}
+
 /** Ajoute une page à une liste existante sans doublon (ordre conservé). */
 export function appendUnique<T extends { id: string }>(existing: ReadonlyArray<T>, page: ReadonlyArray<T>): T[] {
   const seen = new Set(existing.map((x) => x.id));

@@ -125,6 +125,8 @@ export default function DesignPage() {
   const [sel, setSel] = useState<'CENT' | 'FIVE_CENTS' | 'TEN_CENTS' | 'FIFTY_CENTS' | ''>('CENT');
   const [tog, setTog] = useState(true);
   const [seg, setSeg] = useState<'upcoming' | 'past'>('upcoming');
+  const [seg4, setSeg4] = useState<'today' | 'tomorrow' | 'week' | 'date'>('date');
+  const [seg3, setSeg3] = useState<'HOME' | 'PARK_AND_RIDE' | 'OTHER'>('PARK_AND_RIDE');
   const [tab, setTab] = useState<'driver' | 'passenger'>('driver');
   const [step, setStep] = useState(2);
   const [modal, setModal] = useState(false);
@@ -235,6 +237,16 @@ export default function DesignPage() {
             <RideCard ride={ride} distanceKm={1.4} estimatedShareCents={596} onClick={() => toast.info('Carte cliquée')} />
             <RideCard ride={ride} perspective="driver" to="/design" />
             <RideCard ride={{ ...ride, seatsTaken: 3 }} distanceKm={6.2} estimatedShareCents={397} bookingStatus="CONFIRMED" />
+            <RideCard
+              ride={{
+                ...ride,
+                seatsTaken: 1,
+                departure: { label: 'Saint-Julien-en-Genevois', city: 'Saint-Julien-en-Genevois', location: { lat: 46.144, lng: 6.081 } },
+                destination: { label: 'Plan-les-Ouates', city: 'Plan-les-Ouates', location: { lat: 46.166, lng: 6.108 }, isMjs: true },
+              }}
+              distanceKm={12.4}
+              estimatedShareCents={120_000}
+            />
             <PaymentCard
               payment={payment}
               perspective="driver"
@@ -248,6 +260,13 @@ export default function DesignPage() {
               }
             />
             <PaymentCard payment={{ ...payment, status: 'RECEIVED' }} perspective="passenger" />
+            <PaymentCard
+              payment={{ ...payment, passengerName: 'Marie-Christine Bonnefoy-Lacombe', rideLabel: 'Saint-Julien-en-Genevois → MJS', amountCents: 120_000 }}
+              perspective="driver"
+              selectable
+              selected={false}
+              onSelectedChange={() => undefined}
+            />
             <PaymentCard payment={payment} perspective="passenger" />
           </div>
         </Section>
@@ -278,6 +297,33 @@ export default function DesignPage() {
               <Toggle label="Inclure le parking" description="Ajoute la part journalière de la place de parking." checked={tog} onChange={setTog} />
               <Checkbox label="Trajet récurrent" checked={checked} onChange={setChecked} />
               <SegmentedControl ariaLabel="Période" value={seg} onChange={setSeg} options={[{ value: 'upcoming', label: 'À venir' }, { value: 'past', label: 'Passés' }]} />
+              {/* Cas contraints : 4 options dans 18rem (filtre /rides) et 3 options avec icônes (/offer). */}
+              <div className="w-full max-w-[18rem]" data-demo="segmented-18rem">
+                <SegmentedControl
+                  ariaLabel="Période de recherche"
+                  size="sm"
+                  fullWidth
+                  value={seg4}
+                  onChange={setSeg4}
+                  options={[
+                    { value: 'today', label: 'Aujourd’hui' },
+                    { value: 'tomorrow', label: 'Demain' },
+                    { value: 'week', label: '7 jours' },
+                    { value: 'date', label: 'Date', icon: 'calendar' },
+                  ]}
+                />
+              </div>
+              <SegmentedControl
+                ariaLabel="Type de point de départ"
+                fullWidth
+                value={seg3}
+                onChange={setSeg3}
+                options={[
+                  { value: 'HOME', label: 'Domicile', icon: 'home' },
+                  { value: 'PARK_AND_RIDE', label: 'Parking relais', icon: 'car' },
+                  { value: 'OTHER', label: 'Autre', icon: 'map-pin' },
+                ]}
+              />
             </Card>
           </Section>
         </div>

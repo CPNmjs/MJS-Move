@@ -58,11 +58,12 @@ service cloud.firestore {
 
       allow create: if signedIn() && uid() == userId
         && request.resource.data.keys().hasOnly(['firstName', 'lastName', 'email', 'phone', 'homeAddress',
-             'role', 'active', 'vehicle', 'lastTollCents', 'createdAt'])
-        && request.resource.data.keys().hasAll(['firstName', 'lastName', 'email', 'role', 'active', 'createdAt'])
+             'role', 'active', 'approvedAt', 'vehicle', 'lastTollCents', 'createdAt'])
+        && request.resource.data.keys().hasAll(['firstName', 'lastName', 'email', 'role', 'active', 'approvedAt', 'createdAt'])
         && request.resource.data.role == 'USER'
-        // Inscription soumise à validation : le compte naît inactif, seul un ADMIN l'active.
+        // Inscription soumise à validation : le compte naît inactif et jamais validé, seul un ADMIN l'active.
         && request.resource.data.active == false
+        && request.resource.data.approvedAt == null
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.createdAt == request.time
         && validUserFields(request.resource.data);
@@ -75,12 +76,20 @@ service cloud.firestore {
           && validUserFields(request.resource.data)
         ) || (
           isAdmin()
-          && changedKeys().hasOnly(['role', 'active'])
+          && changedKeys().hasOnly(['role', 'active', 'approvedAt'])
           && request.resource.data.role in ['USER', 'ADMIN']
           && request.resource.data.active is bool
+          && (!('approvedAt' in changedKeys()) || adminFirstApproval())
         );
 
       allow delete: if false;
+    }
+
+    /** approvedAt : posé une seule fois (jamais validé auparavant), à l'activation, à l'heure serveur. */
+    function adminFirstApproval() {
+      return resource.data.get('approvedAt', null) == null
+        && request.resource.data.active == true
+        && request.resource.data.approvedAt == request.time;
     }
 
     function validUserFields(d) {

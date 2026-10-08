@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { BookingStatus, Ride } from '@/domain/types';
-import { formatDayLabel, formatMoney, formatTime } from '@/domain/format';
+import { formatDayLabel, formatMoney, formatTime, plural } from '@/domain/format';
 import { formatDistance } from '@/domain/geo';
 import { cardClasses } from './Card';
 import { cn } from './cn';
@@ -50,30 +50,49 @@ export function RideCard({
   const seatsLeft = Math.max(0, ride.seatsTotal - ride.seatsTaken);
   const isDriver = perspective === 'driver';
   const destLabel = ride.destination.isMjs ? 'MJS' : ride.destination.city;
+  const hasAmount = estimatedShareCents !== undefined;
 
   const content = (
     <>
-      <div className="flex items-start gap-3">
+      {/*
+        Mise en page pilotée par la largeur de la CARTE (container query), pas de l'écran :
+        - carte large (≥ 26rem) : heure | itinéraire | montant sur une ligne ;
+        - carte étroite avec montant : heure + montant en haut, itinéraire pleine largeur dessous ;
+        - carte étroite sans montant : heure | itinéraire.
+        Les communes ont ainsi toujours ≥ ~13rem et ne sont jamais tronquées en 1 ligne.
+      */}
+      <div
+        className={cn(
+          'grid items-start gap-x-3 gap-y-3',
+          hasAmount ? 'grid-cols-[minmax(3.5rem,auto)_1fr] @[26rem]:grid-cols-[3.5rem_1fr_auto]' : 'grid-cols-[3.5rem_1fr]',
+        )}
+      >
         {/* Heure, très lisible */}
-        <div className="flex w-14 shrink-0 flex-col items-start">
+        <div className="col-start-1 row-start-1 flex flex-col items-start">
           <span className="font-display text-xl font-semibold leading-none tracking-tight text-ink tabular">{formatTime(ride.departureAt)}</span>
-          <span className="mt-1 text-xs text-muted">{formatDayLabel(ride.departureAt)}</span>
+          <span className="mt-1 whitespace-nowrap text-xs text-muted">{formatDayLabel(ride.departureAt)}</span>
         </div>
 
         {/* Itinéraire */}
-        <div className="min-w-0 flex-1">
+        <div
+          className={cn(
+            'min-w-0',
+            hasAmount ? 'col-span-2 row-start-2 @[26rem]:col-span-1 @[26rem]:col-start-2 @[26rem]:row-start-1' : 'col-start-2 row-start-1',
+          )}
+        >
           <div className="flex items-stretch gap-2.5">
             <div className="flex flex-col items-center py-1" aria-hidden>
               <span className="size-2 rounded-full border-2 border-ink" />
               <span className="my-0.5 w-px flex-1 bg-line-strong" />
               <span className={cn('size-2 rounded-[2px]', ride.destination.isMjs ? 'bg-brand' : 'bg-ink')} />
             </div>
+            {/* Communes sur 2 lignes max (coupure aux tirets/espaces) : jamais « Saint-Juli… » en colonne étroite. */}
             <div className="min-w-0 flex-1 space-y-1.5">
-              <p className="truncate text-[0.9375rem] font-medium text-ink">
+              <p className="line-clamp-2 text-[0.9375rem] font-medium leading-snug text-ink [overflow-wrap:anywhere]" title={ride.departure.city}>
                 <span className="sr-only">Départ : </span>
                 {ride.departure.city}
               </p>
-              <p className="truncate text-[0.9375rem] font-medium text-ink">
+              <p className="line-clamp-2 text-[0.9375rem] font-medium leading-snug text-ink [overflow-wrap:anywhere]" title={ride.destination.isMjs ? `MJS — ${ride.destination.city}` : destLabel}>
                 <span className="sr-only">Destination : </span>
                 {destLabel}
                 {ride.destination.isMjs && <span className="ml-1.5 text-xs font-normal text-muted">{ride.destination.city}</span>}
@@ -83,8 +102,8 @@ export function RideCard({
         </div>
 
         {/* Montant */}
-        {estimatedShareCents !== undefined && (
-          <div className="shrink-0 text-right">
+        {hasAmount && (
+          <div className="col-start-2 row-start-1 justify-self-end text-right @[26rem]:col-start-3">
             <p className="font-display text-lg font-semibold leading-none text-ink tabular">{formatMoney(estimatedShareCents)}</p>
             <p className="mt-1 text-[0.6875rem] text-muted">estimé</p>
           </div>
@@ -103,17 +122,17 @@ export function RideCard({
           <Icon name="users" size={15} />
           {isDriver ? (
             <span className="tabular">
-              {ride.seatsTaken}/{ride.seatsTotal} passager{ride.seatsTotal > 1 ? 's' : ''}
+              {ride.seatsTaken}/{ride.seatsTotal} {plural(ride.seatsTotal, 'passager', 'passagers')}
             </span>
           ) : (
             <span className="tabular">
-              {seatsLeft === 0 ? 'Complet' : `${seatsLeft} place${seatsLeft > 1 ? 's' : ''}`}
+              {seatsLeft === 0 ? 'Complet' : `${seatsLeft} ${plural(seatsLeft, 'place', 'places')}`}
             </span>
           )}
         </span>
         {isDriver && ride.pendingCount > 0 && ride.status === 'OPEN' && (
           <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold text-brand-ink">
-            {ride.pendingCount} demande{ride.pendingCount > 1 ? 's' : ''}
+            {ride.pendingCount} {plural(ride.pendingCount, 'demande', 'demandes')}
           </span>
         )}
         {ride.recurrenceGroupId && (
@@ -136,7 +155,7 @@ export function RideCard({
     </>
   );
 
-  const cls = cn(cardClasses({ interactive: Boolean(to || onClick) }), 'w-full', className);
+  const cls = cn(cardClasses({ interactive: Boolean(to || onClick) }), '@container w-full', className);
   if (to) {
     return (
       <Link to={to} className={cls}>

@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { makeBooking, makeRide } from '@/domain/pricing/testFixtures';
 import type { RideSearchResult } from '@/services/contracts';
-import { greeting, pickNearbyRides, pickNextTrip, relativeDeparture } from './homeModel';
+import { greeting, isDriverUser, pickNearbyRides, pickNextTrip, relativeDeparture } from './homeModel';
+
+describe('isDriverUser', () => {
+  it('passager sans véhicule ni trajet → false', () => {
+    expect(isDriverUser({ consumptionLPer100: null, hasPublishedRides: false })).toBe(false);
+    expect(isDriverUser({ consumptionLPer100: 0, hasPublishedRides: false, pendingRequests: 0 })).toBe(false);
+  });
+  it('consommation renseignée, trajet publié ou demandes en attente → true', () => {
+    expect(isDriverUser({ consumptionLPer100: 6.5, hasPublishedRides: false })).toBe(true);
+    expect(isDriverUser({ consumptionLPer100: null, hasPublishedRides: true })).toBe(true);
+    expect(isDriverUser({ consumptionLPer100: null, hasPublishedRides: false, pendingRequests: 2 })).toBe(true);
+  });
+});
 
 const NOW = new Date('2026-10-07T08:00:00Z'); // 10:00 à Paris
 

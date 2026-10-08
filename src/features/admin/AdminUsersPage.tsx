@@ -6,7 +6,7 @@ import { adminService, type UserPrivate } from '@/services';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, PageHeader, Section, SkeletonList, TextField, UserAvatar, useToast } from '@/ui';
 import { usePagedList } from '@/features/payments/usePagedList';
 import { notifyCountsChanged } from '@/layout/usePendingRequests';
-import { applyUserValidated, canEditUser, filterUsers } from './adminModel';
+import { applyUserValidated, canEditUser, filterUsers, userAccountState } from './adminModel';
 
 type UserAction = { kind: 'active'; user: UserPrivate; next: boolean } | { kind: 'role'; user: UserPrivate; next: UserPrivate['role'] };
 
@@ -22,6 +22,7 @@ export default function AdminUsersPage() {
   // Comptes en attente de validation (nouveaux comptes inactifs jusqu'à validation ADMIN).
   const [pending, setPending] = useState<UserPrivate[] | null>(null);
   const [validatingId, setValidatingId] = useState<string | null>(null);
+  const [pendingFailed, setPendingFailed] = useState(false);
   useEffect(() => {
     let current = true;
     adminService.listPendingUsers().then(
@@ -29,6 +30,7 @@ export default function AdminUsersPage() {
       (e: unknown) => {
         if (!current) return;
         setPending([]);
+        setPendingFailed(true);
         toast.error(e);
       },
     );
@@ -111,6 +113,12 @@ export default function AdminUsersPage() {
       >
         {pending === null ? (
           <SkeletonList count={2} />
+        ) : pendingFailed ? (
+          <EmptyState
+            icon="alert"
+            title="File d’attente indisponible"
+            description="Les comptes en attente n’ont pas pu être chargés. Ils restent repérables ci-dessous (badge « En attente »)."
+          />
         ) : pending.length === 0 ? (
           <EmptyState icon="check" title="Aucun compte en attente" description="Toutes les inscriptions ont été traitées." />
         ) : (
@@ -174,6 +182,7 @@ export default function AdminUsersPage() {
             {visible.map((u) => {
               const self = !canEditUser(me.id, u);
               const fullName = `${u.firstName} ${u.lastName}`;
+              const state = userAccountState(u);
               return (
                 <li key={u.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
                   <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -187,7 +196,12 @@ export default function AdminUsersPage() {
                             Admin
                           </Badge>
                         )}
-                        {!u.active && (
+                        {state === 'PENDING' && (
+                          <Badge tone="warning" dot>
+                            En attente
+                          </Badge>
+                        )}
+                        {state === 'DISABLED' && (
                           <Badge tone="danger" dot>
                             Désactivé
                           </Badge>
@@ -209,14 +223,27 @@ export default function AdminUsersPage() {
                       >
                         {u.role === 'ADMIN' ? 'Retirer admin' : 'Nommer admin'}
                       </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        leftIcon={u.active ? 'lock' : 'check'}
-                        onClick={() => setAction({ kind: 'active', user: u, next: !u.active })}
-                      >
-                        {u.active ? 'Désactiver' : 'Réactiver'}
-                      </Button>
+                      {state === 'PENDING' ? (
+                        <Button
+                          variant="dark"
+                          size="sm"
+                          leftIcon="check"
+                          loading={validatingId === u.id}
+                          disabled={validatingId !== null && validatingId !== u.id}
+                          onClick={() => void validate(u)}
+                        >
+                          Valider
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          leftIcon={u.active ? 'lock' : 'check'}
+                          onClick={() => setAction({ kind: 'active', user: u, next: !u.active })}
+                        >
+                          {u.active ? 'Désactiver' : 'Réactiver'}
+                        </Button>
+                      )}
                     </div>
                   )}
                 </li>

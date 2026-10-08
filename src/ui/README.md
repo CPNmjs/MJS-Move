@@ -10,7 +10,7 @@ Owner : **ui-system**. Vitrine interactive : `npm run dev` puis `/design` (dev u
 - Pages invitées (`/login`, `/signup`, `/reset`) : rendues dans `AuthLayout` (colonne étroite ~384 px) → titre + formulaire, pas de `PageHeader` avec back.
 - Desktop : exploiter la largeur (`grid lg:grid-cols-3`, colonne latérale `lg:grid-cols-[1fr_22rem]`…). Ne pas étirer la version mobile.
 - **Rouge MJS (`brand`) avec parcimonie** : un seul `Button variant="primary"` par écran (l'action principale). Actions secondaires : `secondary`, `dark`, `ghost`.
-- Montants : toujours `formatMoney(cents)` (`@/domain/format`) ; distances : `formatDistance(km)` (`@/domain/geo`). Classe `tabular` pour aligner les chiffres.
+- Montants : toujours `formatMoney(cents)` (`@/domain/format`, rendu suisse déterministe sans ICU « 1’200.00 CHF ») ; accords : `plural(n, 'place', 'places')` ; distances : `formatDistance(km)` (`@/domain/geo`). Classe `tabular` pour aligner les chiffres.
 - Erreurs : `toast.error(e)` (gère `AppError` → message FR). Succès : `toast.success('…')`.
 - Chargement : `SkeletonList` / `SkeletonCard` / `Skeleton` (pas de spinner plein écran). Vide : `EmptyState` avec une action utile.
 - Actions irréversibles : `ConfirmDialog` (tone `danger`). Pas de bouton fictif.
@@ -38,7 +38,7 @@ Owner : **ui-system**. Vitrine interactive : `npm run dev` puis `/design` (dev u
 | `IconButton` | `icon`, `label` (obligatoire), `variant` ghost·secondary·primary·danger. |
 | `Icon` | `name` (voir `ICON_NAMES` : home, search, plus, wallet, user, users, car, map-pin, flag, clock, calendar, check, x, chevron(-right/left/up/down), settings, shield, logout, coins, route, arrow-right/left, info, alert, edit, trash, repeat, leaf, bell, mail, phone, lock, eye, eye-off, menu, more, filter, seat, chart, history, sparkle, external), `size`, `label?`. |
 | `Card` / `Section` / `cardClasses()` | `padding`, `interactive`, `tone` surface·sunken·ink. `Section title action`. |
-| `RideCard` | `ride`, `distanceKm?`, `estimatedShareCents?`, `bookingStatus?`, `perspective` passenger·driver, `to` ou `onClick`, `footer?` (seulement sans to/onClick). |
+| `RideCard` | `ride`, `distanceKm?`, `estimatedShareCents?`, `bookingStatus?`, `perspective` passenger·driver, `to` ou `onClick`, `footer?` (seulement sans to/onClick). Mise en page selon la largeur de la carte (container query 26rem) : étroite → heure + montant puis itinéraire pleine largeur ; communes en `line-clamp-2`, jamais tronquées sur 1 ligne. |
 | `PaymentCard` | `payment`, `perspective` driver·passenger, `selectable`/`selected`/`onSelectedChange` (validation groupée), `actions`. |
 | `PriceSummary` | `snapshot` (RideSnapshot), `passengers?`, `coefficient?`, `shareCents?` (calculé par `@/domain/pricing`, jamais ici), `shareKind` estimated·final, `showExplanation`. |
 | `StatusBadge` | `kind` ride·booking·payment + `status`, `label?`. Libellés : `RIDE_STATUS_LABEL`, `BOOKING_STATUS_LABEL`, `PAYMENT_STATUS_LABEL`. |
@@ -50,7 +50,7 @@ Owner : **ui-system**. Vitrine interactive : `npm run dev` puis `/design` (dev u
 | `NumberField` / `MoneyField` | `value: number \| null`, `onChange`, `decimals`, `unit`, `min/max/step`, `stepper`. `MoneyField valueCents onChangeCents` (centimes). Virgule acceptée. |
 | `Select` | `options [{value,label}]`, `value`, `onChange(value)`, `placeholder`. |
 | `Checkbox`, `Toggle` | `checked`, `onChange(bool)`, `label`, `description` (Toggle : `ariaLabel` si pas de label). |
-| `SegmentedControl` | `options`, `value`, `onChange`, `ariaLabel`. |
+| `SegmentedControl` | `options`, `value`, `onChange`, `ariaLabel`, `size?` sm·md, `fullWidth?`. Ne déborde jamais : libellés de plusieurs mots sur 2 lignes, icône au-dessus du libellé (md pleine largeur < 22rem) ou masquée (sm pleine largeur < 18rem), défilement horizontal discret en dernier recours ; aucun libellé tronqué. |
 | `Tabs` + `TabPanel` | `tabs [{id,label,count?}]`, `value`, `onChange`, `idPrefix` commun. |
 | `AddressInput` | `value: Address \| null`, `onChange`, `search={geoService.searchAddress}`, `quickPicks?` (domicile, MJS), `label`, `error`. Combobox ARIA, debounce 300 ms, annulation. |
 | `WizardSteps` (= `Stepper`) | `steps [{id,label}]`, `current`, `onStepClick?`. Compact sur mobile, liste sur desktop (à placer en colonne latérale). |

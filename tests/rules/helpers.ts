@@ -45,6 +45,8 @@ export function userData(uid: string, overrides: Record<string, unknown> = {}) {
     homeAddress: HOME,
     role: 'USER',
     active: true,
+    // Compte validé par défaut ; inactif sans approvedAt explicite = en attente (jamais validé).
+    approvedAt: overrides.active === false ? null : Timestamp.now(),
     vehicle: { label: 'Clio', consumptionLPer100: 6.5, maxPassengers: 4, annualParkingCostCents: 120000 },
     lastTollCents: null,
     createdAt: Timestamp.now(),

@@ -1,12 +1,11 @@
 /**
- * Formatage d'affichage : montants en francs suisses (Intl `fr-CH`, devise CHF),
- * dates en français (Intl `fr-FR`), fuseau Europe/Zurich (site MJS de Plan-les-Ouates).
+ * Formatage d'affichage : montants en francs suisses (formatage manuel déterministe,
+ * indépendant d'ICU), dates en français (Intl `fr-FR`), fuseau Europe/Zurich
+ * (site MJS de Plan-les-Ouates).
  */
 const LOCALE = 'fr-FR';
-const MONEY_LOCALE = 'fr-CH';
 const TIME_ZONE = 'Europe/Zurich';
 
-const moneyFormatter = new Intl.NumberFormat(MONEY_LOCALE, { style: 'currency', currency: 'CHF' });
 const dateFormatter = new Intl.DateTimeFormat(LOCALE, {
   timeZone: TIME_ZONE,
   day: 'numeric',
@@ -33,30 +32,57 @@ const dayLabelFormatter = new Intl.DateTimeFormat(LOCALE, {
   month: 'short',
 });
 
-/**
- * Montant en centimes → "4.16 CHF" (rendu Intl fr-CH tel quel : point décimal,
- * apostrophe des milliers « 1'234.56 CHF », espace insécable avant « CHF »).
- * Valeur non finie → "0.00 CHF".
- */
-export function formatMoney(cents: number): string {
-  const value = Number.isFinite(cents) ? Math.round(cents) / 100 : 0;
-  return moneyFormatter.format(value === 0 ? 0 : value);
+/** Séparateur des milliers suisse : apostrophe typographique (U+2019). */
+const THOUSANDS_SEP = '’';
+/** Espace insécable (U+00A0) entre le montant et « CHF ». */
+const NBSP = ' ';
+
+/** Groupe un entier positif (chaîne de chiffres) par milliers : "1234567" → "1’234’567". */
+function groupThousands(digits: string): string {
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS_SEP);
 }
 
-const fuelPriceFormatter = new Intl.NumberFormat(MONEY_LOCALE, {
-  style: 'currency',
-  currency: 'CHF',
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 3,
-});
+/**
+ * Formate un entier signé exprimé en unités de 10^-decimals (ex. centimes) en
+ * nombre suisse : "-1’234.56". Indépendant d'ICU. Pas de « -0.00 ».
+ */
+function formatScaled(scaled: number, decimals: number): string {
+  const negative = scaled < 0;
+  const abs = String(Math.abs(scaled)).padStart(decimals + 1, '0');
+  const intPart = abs.slice(0, abs.length - decimals);
+  const fracPart = abs.slice(abs.length - decimals);
+  return `${negative ? '-' : ''}${groupThousands(intPart)}.${fracPart}`;
+}
+
+/**
+ * Montant en centimes → "4.16 CHF". Formatage suisse manuel, déterministe (sans Intl/ICU) :
+ * point décimal, apostrophe typographique U+2019 des milliers « 1’234.56 CHF »,
+ * espace insécable U+00A0 avant « CHF », signe moins ASCII en tête (« -2.50 CHF »).
+ * Arrondi au centime. Valeur non finie → "0.00 CHF".
+ */
+export function formatMoney(cents: number): string {
+  const scaled = Number.isFinite(cents) ? Math.round(cents) : 0;
+  return `${formatScaled(scaled === 0 ? 0 : scaled, 2)}${NBSP}CHF`;
+}
 
 /**
  * Prix du carburant (centimes par litre) → "2.00 CHF/L" (même rendu que `formatMoney`,
  * jusqu'à 3 décimales : 185.5 → "1.855 CHF/L"). Valeur non finie → "0.00 CHF/L".
  */
 export function formatFuelPrice(centsPerLiter: number): string {
-  const value = Number.isFinite(centsPerLiter) ? centsPerLiter / 100 : 0;
-  return `${fuelPriceFormatter.format(value === 0 ? 0 : value)}/L`;
+  const millis = Number.isFinite(centsPerLiter) ? Math.round(centsPerLiter * 10) : 0;
+  const safe = millis === 0 ? 0 : millis;
+  const text = safe % 10 === 0 ? formatScaled(safe / 10, 2) : formatScaled(safe, 3);
+  return `${text}${NBSP}CHF/L`;
+}
+
+/**
+ * Accord singulier/pluriel français : |n| ≤ 1 → singulier (« 0 passager », « 1 place »,
+ * « 1,5 km »), sinon pluriel. Renvoie uniquement le mot (pas le nombre).
+ * @example `${n} ${plural(n, 'passager', 'passagers')}`
+ */
+export function plural(n: number, singular: string, pluralForm: string): string {
+  return Math.abs(n) < 2 ? singular : pluralForm;
 }
 
 /** "7 oct. 2026" ; avec `{ long: true }` : "mercredi 7 octobre 2026". */

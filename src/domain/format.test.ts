@@ -1,42 +1,67 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatDateTime, formatDayLabel, formatFuelPrice, formatMoney, formatTime } from './format';
+import { formatDate, formatDateTime, formatDayLabel, formatFuelPrice, formatMoney, formatTime, plural } from './format';
 
-/**
- * Normalise les espaces insécables (U+00A0, U+202F) et l'apostrophe des milliers
- * (U+0027 ou U+2019 selon la version d'ICU) produits par Intl.
- */
-const n = (s: string): string => s.replace(/\s/g, ' ').replace(/[’']/g, "'");
+/** Normalise les espaces insécables produits par Intl pour les dates (U+00A0, U+202F). */
+const n = (s: string): string => s.replace(/\s/g, ' ');
 
-describe('formatMoney (CHF, fr-CH)', () => {
-  it('"4.16 CHF"', () => {
-    expect(n(formatMoney(416))).toBe('4.16 CHF');
+/** Espace insécable et apostrophe typographique attendus tels quels (formatage sans ICU). */
+const NB = ' ';
+const AP = '’';
+
+describe('formatMoney (CHF, formatage suisse déterministe)', () => {
+  it('"4.16 CHF" avec espace insécable U+00A0', () => {
+    expect(formatMoney(416)).toBe(`4.16${NB}CHF`);
   });
 
-  it('espace insécable avant la devise', () => {
-    expect(formatMoney(416)).toMatch(/^4\.16[  ]CHF$/);
+  it('zéro, entiers, centimes < 10', () => {
+    expect(formatMoney(0)).toBe(`0.00${NB}CHF`);
+    expect(formatMoney(5)).toBe(`0.05${NB}CHF`);
+    expect(formatMoney(1200)).toBe(`12.00${NB}CHF`);
   });
 
-  it('zéro, entiers, milliers', () => {
-    expect(n(formatMoney(0))).toBe('0.00 CHF');
-    expect(n(formatMoney(1200))).toBe('12.00 CHF');
-    expect(n(formatMoney(123_456))).toBe("1'234.56 CHF");
+  it('milliers séparés par l’apostrophe typographique U+2019', () => {
+    expect(formatMoney(120_000)).toBe(`1${AP}200.00${NB}CHF`);
+    expect(formatMoney(123_456)).toBe(`1${AP}234.56${NB}CHF`);
+    expect(formatMoney(99_999_999)).toBe(`999${AP}999.99${NB}CHF`);
+    expect(formatMoney(123_456_789)).toBe(`1${AP}234${AP}567.89${NB}CHF`);
+  });
+
+  it('arrondi au centime', () => {
+    expect(formatMoney(416.4)).toBe(`4.16${NB}CHF`);
+    expect(formatMoney(416.6)).toBe(`4.17${NB}CHF`);
   });
 
   it('valeur non finie → 0.00 CHF', () => {
-    expect(n(formatMoney(Number.NaN))).toBe('0.00 CHF');
+    expect(formatMoney(Number.NaN)).toBe(`0.00${NB}CHF`);
+    expect(formatMoney(Number.POSITIVE_INFINITY)).toBe(`0.00${NB}CHF`);
   });
 
-  it('montant négatif', () => {
-    expect(n(formatMoney(-250))).toMatch(/^-2\.50 CHF$/);
+  it('montant négatif : signe en tête, jamais « -0.00 »', () => {
+    expect(formatMoney(-250)).toBe(`-2.50${NB}CHF`);
+    expect(formatMoney(-123_456)).toBe(`-1${AP}234.56${NB}CHF`);
+    expect(formatMoney(-0)).toBe(`0.00${NB}CHF`);
+    expect(formatMoney(-0.4)).toBe(`0.00${NB}CHF`);
   });
 });
 
 describe('formatFuelPrice', () => {
   it('"2.00 CHF/L", jusqu\'à 3 décimales', () => {
-    expect(n(formatFuelPrice(200))).toBe('2.00 CHF/L');
-    expect(n(formatFuelPrice(185))).toBe('1.85 CHF/L');
-    expect(n(formatFuelPrice(185.5))).toBe('1.855 CHF/L');
-    expect(n(formatFuelPrice(Number.NaN))).toBe('0.00 CHF/L');
+    expect(formatFuelPrice(200)).toBe(`2.00${NB}CHF/L`);
+    expect(formatFuelPrice(185)).toBe(`1.85${NB}CHF/L`);
+    expect(formatFuelPrice(185.5)).toBe(`1.855${NB}CHF/L`);
+    expect(formatFuelPrice(185.04)).toBe(`1.85${NB}CHF/L`);
+    expect(formatFuelPrice(Number.NaN)).toBe(`0.00${NB}CHF/L`);
+    expect(formatFuelPrice(123_456)).toBe(`1${AP}234.56${NB}CHF/L`);
+  });
+});
+
+describe('plural', () => {
+  it('singulier pour 0 et 1 (règle française), pluriel à partir de 2', () => {
+    expect(plural(0, 'place', 'places')).toBe('place');
+    expect(plural(1, 'place', 'places')).toBe('place');
+    expect(plural(1.5, 'place', 'places')).toBe('place');
+    expect(plural(2, 'place', 'places')).toBe('places');
+    expect(plural(-3, 'place', 'places')).toBe('places');
   });
 });
 

@@ -58,8 +58,11 @@ async function main() {
   }
   // Bootstrap : les inscriptions naissent inactives (validation ADMIN) ; le premier ADMIN est donc
   // aussi activé ici (users + publicProfiles), sinon personne ne pourrait valider les comptes.
+  // approvedAt : posé à la première validation seulement (jamais écrasé) — distingue « en attente » de « désactivé ».
+  const patch = { role, active: true };
+  if ((snap.get('approvedAt') ?? null) === null) patch.approvedAt = FieldValue.serverTimestamp();
   const batch = db.batch();
-  batch.update(ref, { role, active: true });
+  batch.update(ref, patch);
   batch.set(db.doc(`publicProfiles/${user.uid}`), { active: true }, { merge: true });
   batch.set(db.collection('auditLogs').doc(), {
     action: 'USER_UPDATED',

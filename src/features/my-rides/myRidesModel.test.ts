@@ -11,6 +11,7 @@ import {
   rideActions,
   ridesToClose,
   ridesWithPendingRequests,
+  splitDriverRides,
 } from './myRidesModel';
 
 function ride(overrides: Partial<Ride> = {}): Ride {
@@ -132,6 +133,15 @@ describe('listes', () => {
     const past = ride({ id: 'p', departureAt: new Date('2026-10-06') });
     const done = ride({ id: 'q', departureAt: new Date('2026-10-06'), status: 'COMPLETED' });
     expect(ridesToClose([past, done, ride()], now).map((r) => r.id)).toEqual(['p']);
+  });
+  it('À venir = OPEN seulement ; terminés/annulés en avance → historique en tête', () => {
+    const open = ride({ id: 'o', departureAt: new Date('2026-10-12') });
+    const doneEarly = ride({ id: 'd', status: 'COMPLETED', departureAt: new Date('2026-10-10') });
+    const cancelled = ride({ id: 'c', status: 'CANCELLED', departureAt: new Date('2026-10-14') });
+    const past = ride({ id: 'p', departureAt: new Date('2026-10-01'), status: 'COMPLETED' });
+    const { upcoming, history } = splitDriverRides([doneEarly, open, cancelled], [past]);
+    expect(upcoming.map((r) => r.id)).toEqual(['o']);
+    expect(history.map((r) => r.id)).toEqual(['c', 'd', 'p']);
   });
   it('pagination sans doublon', () => {
     expect(appendUnique([{ id: '1' }, { id: '2' }], [{ id: '2' }, { id: '3' }]).map((x) => x.id)).toEqual(['1', '2', '3']);

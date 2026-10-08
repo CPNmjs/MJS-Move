@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import type { RideSnapshot, RoundingRule } from '@/domain/types';
-import { formatFuelPrice, formatMoney } from '@/domain/format';
+import { formatFuelPrice, formatMoney, plural } from '@/domain/format';
 import { cn } from './cn';
 import { Icon } from './Icon';
 
@@ -155,7 +155,7 @@ export function PriceSummary({
                 {baseCents !== null && passengers !== undefined && (
                   <>
                     {' '}
-                    Avec {passengers} passager{passengers > 1 ? 's' : ''} : {formatMoney(s.calculatedTripCostCents)} ÷ {passengers} ={' '}
+                    Avec {passengers} {plural(passengers, 'passager', 'passagers')} : {formatMoney(s.calculatedTripCostCents)} ÷ {passengers} ={' '}
                     {formatMoney(baseCents)}.
                   </>
                 )}
