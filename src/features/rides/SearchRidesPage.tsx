@@ -91,9 +91,15 @@ export default function SearchRidesPage() {
         title="Trouver un trajet"
         subtitle="Les trajets de vos collègues, du plus proche au plus éloigné de chez vous."
         actions={
-          <ButtonLink to="/offer" variant="secondary" leftIcon="plus">
-            Proposer un trajet
-          </ButtonLink>
+          <div className="flex flex-wrap gap-2">
+            {/* Mobile : la barre basse n'a pas d'entrée « Mes trajets » (l'onglet Trajets porte le badge des demandes). */}
+            <ButtonLink to="/my-rides" variant="secondary" leftIcon="car" className="lg:hidden">
+              Mes trajets
+            </ButtonLink>
+            <ButtonLink to="/offer" variant="secondary" leftIcon="plus">
+              Proposer un trajet
+            </ButtonLink>
+          </div>
         }
       />
 

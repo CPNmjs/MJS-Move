@@ -101,7 +101,7 @@ function RideList({
   if (list.items.length === 0) return <EmptyState icon="car" title={emptyTitle} description={emptyDescription} action={emptyAction} />;
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {list.items.map((r) => (
           <RideCard key={r.id} ride={r} perspective="driver" to={`/my-rides/${r.id}`} />
         ))}
@@ -166,7 +166,7 @@ export default function MyRidesPage() {
             }
             description="Acceptez ou refusez les demandes de place depuis le détail du trajet."
           >
-            <div className="grid gap-3 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               {withPending.map((r) => (
                 <RideCard key={r.id} ride={r} perspective="driver" to={`/my-rides/${r.id}`} />
               ))}

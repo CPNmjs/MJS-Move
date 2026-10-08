@@ -98,8 +98,14 @@ export function toAppError(err: unknown): AppError {
         return new AppError('NOT_ALLOWED', "Action non autorisée.");
       case 'not-found':
         return new AppError('UNKNOWN', 'Élément introuvable.');
-      case 'aborted':
       case 'failed-precondition':
+        // Index Firestore manquant ou en construction : ce n'est pas un conflit de données.
+        if (/index/i.test(err.message)) {
+          if (import.meta.env.DEV) console.error('[firestore] index manquant :', err.message);
+          return new AppError('UNKNOWN', 'Données momentanément indisponibles (configuration en cours). Réessayez plus tard.');
+        }
+        return new AppError('UNKNOWN', 'Les données ont changé entre-temps, veuillez réessayer.');
+      case 'aborted':
         return new AppError('UNKNOWN', 'Les données ont changé entre-temps, veuillez réessayer.');
       default:
         return new AppError('UNKNOWN', `Erreur inattendue (${err.code}).`);

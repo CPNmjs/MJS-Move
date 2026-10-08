@@ -41,10 +41,12 @@ export function BottomNavigation({ pendingCount = 0 }: BottomNavigationProps) {
             );
           }
           const badge = item.showPending && pendingCount > 0 ? pendingCount : 0;
+          // Des demandes à traiter : l'onglet mène directement à « Mes trajets » où elles se gèrent.
+          const target = badge > 0 ? '/my-rides' : item.to;
           return (
             <li key={item.to} className="flex">
               <Link
-                to={item.to}
+                to={target}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
                   'relative flex flex-1 flex-col items-center justify-center gap-1 rounded-xl text-[0.6875rem] font-medium transition-colors active:bg-ink/5',

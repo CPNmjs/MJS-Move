@@ -8,6 +8,7 @@ import type { Booking, Ride } from '@/domain/types';
 import { formatDate, formatDateTime, formatMoney, formatTime } from '@/domain/format';
 import { formatDistance } from '@/domain/geo';
 import { useCurrentUser } from '@/app/session';
+import { notifyCountsChanged } from '@/layout/usePendingRequests';
 import { AppError, bookingService, rideLabel, rideService } from '@/services';
 import {
   Badge,
@@ -178,6 +179,7 @@ export default function MyRideDetailPage() {
       }
     } finally {
       setBusy(null);
+      notifyCountsChanged();
       await load();
     }
   };
@@ -201,6 +203,7 @@ export default function MyRideDetailPage() {
       await rideService.cancelRide(ride.id);
       setAskCancel(false);
       toast.success('Trajet annulé', 'Les demandes et réservations ont été annulées.');
+      notifyCountsChanged();
       await load();
     } catch (e) {
       toast.error(e);
@@ -213,6 +216,7 @@ export default function MyRideDetailPage() {
       await rideService.completeRide(ride.id);
       setAskComplete(false);
       toast.success('Trajet clôturé', ride.seatsTaken > 0 ? 'Les participations sont figées et les paiements créés.' : undefined);
+      notifyCountsChanged();
       await load();
     } catch (e) {
       toast.error(e);

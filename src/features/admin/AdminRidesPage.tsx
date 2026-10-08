@@ -72,7 +72,7 @@ export default function AdminRidesPage() {
       ) : list.items.length === 0 ? (
         <EmptyState icon="car" title="Aucun trajet" description={filter === 'ALL' ? 'Aucun trajet n’a encore été publié.' : 'Aucun trajet avec ce statut.'} />
       ) : (
-        <ul className="grid gap-3 lg:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {list.items.map((r) => (
             <li key={r.id}>
               <RideCard

@@ -5,6 +5,7 @@ import { formatDate } from '@/domain/format';
 import { adminService, type UserPrivate } from '@/services';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, PageHeader, Section, SkeletonList, TextField, UserAvatar, useToast } from '@/ui';
 import { usePagedList } from '@/features/payments/usePagedList';
+import { notifyCountsChanged } from '@/layout/usePendingRequests';
 import { applyUserValidated, canEditUser, filterUsers } from './adminModel';
 
 type UserAction = { kind: 'active'; user: UserPrivate; next: boolean } | { kind: 'role'; user: UserPrivate; next: UserPrivate['role'] };
@@ -37,6 +38,7 @@ export default function AdminUsersPage() {
   }, [toast]);
 
   const markValidated = (uid: string) => {
+    notifyCountsChanged();
     setPending((p) => (p ? applyUserValidated({ pending: p, all: [] }, uid).pending : p));
     list.setItems((items) => applyUserValidated({ pending: [], all: items }, uid).all);
   };
@@ -61,6 +63,7 @@ export default function AdminUsersPage() {
       if (action.kind === 'active') {
         await adminService.setUserActive(user.id, action.next);
         if (action.next) markValidated(user.id);
+        else notifyCountsChanged();
         list.setItems((items) => items.map((u) => (u.id === user.id ? { ...u, active: action.next } : u)));
         toast.success(action.next ? 'Compte réactivé' : 'Compte désactivé', `${user.firstName} ${user.lastName}`);
       } else {

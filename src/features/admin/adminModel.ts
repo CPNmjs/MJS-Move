@@ -55,9 +55,22 @@ const DETAIL_LABEL: Record<string, string> = {
   includeParking: 'Parking inclus',
   includeToll: 'Péage inclus',
   mjsAddress: 'Adresse MJS',
+  tripCostCents: 'Coût du trajet',
+  totalCents: 'Total des parts',
+  passengers: 'Passagers',
+  tollCents: 'Péage',
+  previousStatus: 'Statut précédent',
+  rideId: 'Trajet',
 };
 
-const CENTS_KEYS = new Set(['amountCents', 'fuelPricePerLiterCents', 'tollCents']);
+const CENTS_KEYS = new Set(['amountCents', 'fuelPricePerLiterCents', 'tollCents', 'tripCostCents', 'totalCents']);
+
+const STATUS_LABEL: Record<string, string> = {
+  PENDING: 'en attente',
+  CONFIRMED: 'confirmée',
+  REJECTED: 'refusée',
+  CANCELLED: 'annulée',
+};
 
 function formatDetailValue(key: string, value: string | number | boolean | null): string {
   if (value === null) return '—';
@@ -72,6 +85,7 @@ function formatDetailValue(key: string, value: string | number | boolean | null)
   if (key === 'role') return value === 'ADMIN' ? 'administrateur' : 'utilisateur';
   if (key === 'rounding' && isRoundingRule(value)) return ROUNDING_LABEL[value];
   if (key === 'workingDaysMode') return value === 'MANUAL' ? 'manuel' : 'calculé';
+  if (key === 'previousStatus') return STATUS_LABEL[value] ?? value;
   if (key === 'mjsAddress') {
     try {
       const parsed: unknown = JSON.parse(value);

@@ -18,12 +18,18 @@ export default function AdminDashboardPage() {
   const toast = useToast();
   const [stats, setStats] = useState<Stats | null>(null);
   const [pendingUsers, setPendingUsers] = useState<number | null>(null);
+  // Échec du chargement des agrégats : « — » au lieu d'un squelette infini.
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let current = true;
     adminService.dashboardStats().then(
       (s) => current && setStats(s),
-      (e: unknown) => current && toast.error(e),
+      (e: unknown) => {
+        if (!current) return;
+        setFailed(true);
+        toast.error(e);
+      },
     );
     // Compteur indépendant : un échec n'empêche pas l'affichage des autres indicateurs.
     adminService.countPendingUsers().then(
@@ -35,7 +41,9 @@ export default function AdminDashboardPage() {
     };
   }, [toast]);
 
-  const loading = stats === null;
+  const loading = stats === null && !failed;
+  /** Valeur affichée : « — » si les agrégats n'ont pas pu être chargés. */
+  const show = (v: string) => (stats === null && failed ? '—' : v);
   return (
     <>
       <PageHeader eyebrow="Administration" title="Tableau de bord" subtitle="Vue d’ensemble de l’activité de covoiturage MJS." />
@@ -50,27 +58,27 @@ export default function AdminDashboardPage() {
           loading={pendingUsers === null}
           to={pendingUsers ? '/admin/users' : undefined}
         />
-        <StatCard label="Utilisateurs" value={String(stats?.users ?? 0)} hint="Comptes créés" icon="users" loading={loading} to="/admin/users" />
+        <StatCard label="Utilisateurs" value={show(String(stats?.users ?? 0))} hint="Comptes créés" icon="users" loading={loading} to="/admin/users" />
         <StatCard
           label="Conducteurs actifs"
-          value={String(stats?.activeDrivers ?? 0)}
+          value={show(String(stats?.activeDrivers ?? 0))}
           hint="Comptes actifs avec un véhicule renseigné"
           icon="car"
           loading={loading}
         />
         <StatCard
           label="Trajets actifs"
-          value={String(stats?.openRides ?? 0)}
+          value={show(String(stats?.openRides ?? 0))}
           hint="Trajets ouverts à venir"
           icon="route"
           tone="brand"
           loading={loading}
           to="/admin/rides"
         />
-        <StatCard label="Réservations" value={String(stats?.bookings ?? 0)} hint="Places confirmées (tous trajets)" icon="seat" loading={loading} />
+        <StatCard label="Réservations" value={show(String(stats?.bookings ?? 0))} hint="Places confirmées (tous trajets)" icon="seat" loading={loading} />
         <StatCard
           label="Taux de remplissage"
-          value={formatPercent(stats?.fillRate ?? 0)}
+          value={show(formatPercent(stats?.fillRate ?? 0))}
           hint="Places occupées / proposées, trajets clôturés"
           icon="chart"
           tone="gold"
@@ -78,7 +86,7 @@ export default function AdminDashboardPage() {
         />
         <StatCard
           label="CO₂ évité (indicatif)"
-          value={formatCo2(stats?.co2SavedKg ?? 0)}
+          value={show(formatCo2(stats?.co2SavedKg ?? 0))}
           hint={co2Hypothesis(CO2_KG_PER_KM)}
           icon="leaf"
           tone="success"

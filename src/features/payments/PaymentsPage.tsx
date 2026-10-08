@@ -64,6 +64,8 @@ export default function PaymentsPage() {
   const [driverView, setDriverView] = useState<DriverView>('rides');
   // Totaux étiquetés par point de vue : ceux d'un autre point de vue ne s'affichent pas (état de chargement dérivé).
   const [totalsState, setTotalsState] = useState<{ p: PaymentPerspective; t: PaymentTotals } | null>(null);
+  // Point de vue dont le chargement des totaux a échoué : on affiche « — » au lieu d'un squelette infini.
+  const [totalsFailed, setTotalsFailed] = useState<PaymentPerspective | null>(null);
   const [action, setAction] = useState<PendingAction | null>(null);
   const isDriver = perspective === 'driver';
 
@@ -82,7 +84,11 @@ export default function PaymentsPage() {
     let current = true;
     fetchTotals(perspective).then(
       (t) => current && setTotalsState({ p: perspective, t }),
-      (e: unknown) => current && toast.error(e),
+      (e: unknown) => {
+        if (!current) return;
+        setTotalsFailed(perspective);
+        toast.error(e);
+      },
     );
     return () => {
       current = false;
@@ -159,11 +165,11 @@ export default function PaymentsPage() {
           <StatCard
             key={f.key}
             label={f.label}
-            value={formatMoney(f.cents)}
+            value={totals === null && totalsFailed === perspective ? '—' : formatMoney(f.cents)}
             hint={f.hint}
             icon={f.icon}
             tone={f.tone}
-            loading={totals === null}
+            loading={totals === null && totalsFailed !== perspective}
           />
         ))}
       </section>
@@ -202,7 +208,7 @@ export default function PaymentsPage() {
         />
       ) : (
         <>
-          <ul className="grid gap-3 lg:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {list.items.map((p) => (
               <li key={p.id}>
                 <PaymentCard
@@ -301,7 +307,7 @@ function PassengerGroups({
     );
   }
   return (
-    <div className="grid gap-3 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
       {groups.map((g) => (
         <Card key={g.passengerId} padding="none" className="overflow-hidden">
           <div className="flex items-center gap-3 p-4">
