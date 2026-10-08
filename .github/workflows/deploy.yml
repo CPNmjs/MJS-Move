@@ -54,7 +54,7 @@ jobs:
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MJS_MOVE }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MJS_MOVE_PROD }}
           projectId: ${{ vars.FIREBASE_PROJECT_ID }}
           channelId: live
 
@@ -82,7 +82,7 @@ jobs:
       - name: Écrire les identifiants du compte de service (fichier temporaire hors dépôt)
         run: printf '%s' "$SA_JSON" > "$RUNNER_TEMP/sa.json"
         env:
-          SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MJS_MOVE }}
+          SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MJS_MOVE_PROD }}
 
       - name: firebase deploy --only firestore:rules,firestore:indexes
         run: npx firebase deploy --only firestore:rules,firestore:indexes --project "${{ vars.FIREBASE_PROJECT_ID }}" --non-interactive

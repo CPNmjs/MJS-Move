@@ -31,7 +31,7 @@ npx firebase projects:list                # doit lister mjs-move-dev / mjs-move-
 
 `login:use` exécuté dans le dossier du projet n'enregistre l'association que pour ce dossier : les autres projets du poste continuent d'utiliser leur compte. Vérifier avec `npx firebase login:list` avant toute commande `deploy`. Ne **pas** utiliser `firebase logout` (déconnecterait le compte des autres projets).
 
-La CI GitHub n'utilise aucun compte personnel : elle s'authentifie avec un **compte de service** du projet (secret `FIREBASE_SERVICE_ACCOUNT_MJS_MOVE`, voir [DEPLOIEMENT.md](./DEPLOIEMENT.md#2-secrets-et-variables-github)).
+La CI GitHub n'utilise aucun compte personnel : elle s'authentifie avec un **compte de service** du projet (secret `FIREBASE_SERVICE_ACCOUNT_MJS_MOVE_PROD`, voir [DEPLOIEMENT.md](./DEPLOIEMENT.md#2-secrets-et-variables-github)).
 
 ## 2. Configuration d'un projet (dev puis prod)
 

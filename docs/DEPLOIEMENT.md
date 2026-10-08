@@ -28,8 +28,8 @@ Créer deux **Environments** : *Settings* → *Environments* → `production` et
 
 | Nom | Environnement | Contenu |
 |---|---|---|
-| `FIREBASE_SERVICE_ACCOUNT_MJS_MOVE` | `production` | JSON complet de la clé du compte de service du projet **prod** |
-| `FIREBASE_SERVICE_ACCOUNT_MJS_MOVE` | `development` | JSON de la clé du compte de service du projet **dev** (seulement si previews activées) |
+| `FIREBASE_SERVICE_ACCOUNT_MJS_MOVE_PROD` | dépôt | Clé du compte de service du projet **prod** (créée par `firebase init hosting:github --project mjs-move-prod`) |
+| `FIREBASE_SERVICE_ACCOUNT_MJS_MOVE_DEV` | dépôt | Clé du compte de service du projet **dev** (previews de PR) |
 
 `GITHUB_TOKEN` est fourni automatiquement par Actions (rien à créer).
 
@@ -67,7 +67,7 @@ npx firebase login:use <compte-google-dédié-mjs-move>
 npx firebase init hosting:github --project prod
 # Dépôt : CPNmjs/MJS-Move ; refuser l'écrasement des workflows existants (ils sont déjà dans .github/workflows)
 ```
-La CLI crée un secret nommé `FIREBASE_SERVICE_ACCOUNT_<PROJECT_ID>` au niveau **dépôt** : le renommer / recréer en `FIREBASE_SERVICE_ACCOUNT_MJS_MOVE` dans l'environnement `production`, puis supprimer l'original.
+La CLI crée un secret nommé `FIREBASE_SERVICE_ACCOUNT_<PROJECT_ID>` au niveau **dépôt** (`..._MJS_MOVE_PROD`, `..._MJS_MOVE_DEV`), utilisé tel quel par les workflows. Lancer la commande avec `--project mjs-move-prod`, répondre **No** à la génération de workflows, puis annuler les modifications qu'elle apporte à `firebase.json`, `.firebaserc` et `.github/workflows/` (`git checkout -- .` + suppression du workflow généré).
 
 Méthode manuelle : Google Cloud Console du projet → *IAM* → *Comptes de service* → *Créer* `github-deploy` avec les rôles :
 - **Firebase Hosting Admin** (obligatoire),

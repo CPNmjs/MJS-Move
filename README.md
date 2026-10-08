@@ -73,7 +73,7 @@ Noms dans `.env.example` (aucune valeur réelle versionnée) :
 | `VITE_USE_EMULATORS` | `true` → émulateurs locaux (Auth 9099, Firestore 8080, projet `demo-mjs-move`) |
 | `VITE_EMULATOR_HOST` | facultatif, hôte des émulateurs (défaut `127.0.0.1`) |
 
-Valeurs locales dans `.env.development.local` / `.env.production.local` (ignorés par Git) ; en CI dans les *Variables* GitHub. Seule la clé du compte de service est un secret (`FIREBASE_SERVICE_ACCOUNT_MJS_MOVE`).
+Valeurs locales dans `.env.development.local` / `.env.production.local` (ignorés par Git) ; en CI dans les *Variables* GitHub. Seule la clé du compte de service est un secret (`FIREBASE_SERVICE_ACCOUNT_MJS_MOVE_PROD` / `_DEV`).
 
 ## Développement local
 

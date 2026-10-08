@@ -101,7 +101,7 @@ GitHub > *Settings* > *Branches* (ou *Rules* > *Rulesets*) > règle sur `main` :
 
 ## 7. Secrets et variables GitHub
 
-Voir la liste complète dans [DEPLOIEMENT.md](./DEPLOIEMENT.md#secrets-et-variables-github). Résumé : un secret `FIREBASE_SERVICE_ACCOUNT_MJS_MOVE` par environnement GitHub (`production`, `development`) et les variables `VITE_FIREBASE_*` + `FIREBASE_PROJECT_ID`.
+Voir la liste complète dans [DEPLOIEMENT.md](./DEPLOIEMENT.md#secrets-et-variables-github). Résumé : les secrets de dépôt `FIREBASE_SERVICE_ACCOUNT_MJS_MOVE_PROD` (déploiement) et `FIREBASE_SERVICE_ACCOUNT_MJS_MOVE_DEV` (previews) et les variables `VITE_FIREBASE_*` + `FIREBASE_PROJECT_ID`.
 
 ## 8. Tags et versions
 

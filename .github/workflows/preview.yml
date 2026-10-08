@@ -47,6 +47,6 @@ jobs:
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MJS_MOVE }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MJS_MOVE_DEV }}
           projectId: ${{ vars.FIREBASE_PROJECT_ID }}
           expires: 7d
