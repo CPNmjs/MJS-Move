@@ -44,12 +44,12 @@ Créer deux **Environments** : *Settings* → *Environments* → `production` et
 | `VITE_FIREBASE_STORAGE_BUCKET` | config Web prod | config Web dev |
 | `VITE_FIREBASE_MESSAGING_SENDER_ID` | config Web prod | config Web dev |
 | `VITE_FIREBASE_APP_ID` | config Web prod | config Web dev |
-| `DEPLOY_FIRESTORE_RULES` | `true` pour déployer rules/index en CI (optionnel) | — |
 
 ### Variables de dépôt (*Repository variables*)
 
 | Nom | Valeur | Rôle |
 |---|---|---|
+| `DEPLOY_FIRESTORE_RULES` | `true` | Déploie rules/index en CI. **Au niveau dépôt** : le `if:` d'un job est évalué avant le chargement des variables de l'environnement `production`, une variable d'environnement n'y est pas visible |
 | `ENABLE_PR_PREVIEW` | `true` / absent | Active `preview.yml` |
 | `VITE_FIREBASE_*` | (facultatif) config dev | Utilisées par le build de `ci.yml` ; sinon valeurs factices (le build n'a pas besoin d'un vrai projet) |
 
@@ -72,7 +72,9 @@ La CLI crée un secret nommé `FIREBASE_SERVICE_ACCOUNT_<PROJECT_ID>` au niveau 
 Méthode manuelle : Google Cloud Console du projet → *IAM* → *Comptes de service* → *Créer* `github-deploy` avec les rôles :
 - **Firebase Hosting Admin** (obligatoire),
 - **API Keys Viewer** et **Service Account User** (requis par action-hosting-deploy),
-- **Firebase Rules Admin** + **Cloud Datastore Index Admin** (uniquement si `DEPLOY_FIRESTORE_RULES=true`).
+- **Firebase Rules Admin** + **Cloud Datastore Index Admin** + **Service Usage Consumer** (uniquement si `DEPLOY_FIRESTORE_RULES=true`).
+
+Le compte `firebase-adminsdk-fbsvc@<projet>.iam.gserviceaccount.com` créé par défaut (clé générée depuis *Paramètres du projet › Comptes de service*) déploie Hosting mais **pas** les règles : sans ces trois rôles, `firebase deploy --only firestore` échoue en 403 (`serviceusage.services.get`). Les ajouter dans *Google Cloud Console › IAM* (crayon sur la ligne du compte).
 
 Puis *Clés* → *Ajouter une clé* → JSON → coller le contenu dans le secret GitHub → **supprimer le fichier local**. Ne jamais committer ce JSON (il est couvert par `.gitignore` : `service-account*.json`, `*-credentials.json`).
 
