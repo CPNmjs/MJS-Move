@@ -5,20 +5,20 @@
  *
  * Prérequis (projet réel) :
  *   - un compte de service Firebase (console > Paramètres du projet > Comptes de service > Générer une clé),
- *     enregistré HORS du dépôt Git, ex. C:\secrets\mjs-move-dev-sa.json ;
- *   - $env:GOOGLE_APPLICATION_CREDENTIALS = "C:\secrets\mjs-move-dev-sa.json"
+ *     enregistré HORS du dépôt Git, ex. C:\secrets\mjsmovedev-sa.json ;
+ *   - $env:GOOGLE_APPLICATION_CREDENTIALS = "C:\secrets\mjsmovedev-sa.json"
  *
  * Usage :
  *   Site MJS (Plan-les-Ouates, Genève) — RECOMMANDÉ, en coordonnées (swisstopo ne référence pas le n° 11) :
- *   node scripts/seed-settings.mjs --project mjs-move-dev --mjs-label "Chemin du Pré-Fleuri 11, 1228 Plan-les-Ouates" \
+ *   node scripts/seed-settings.mjs --project mjsmovedev --mjs-label "Chemin du Pré-Fleuri 11, 1228 Plan-les-Ouates" \
  *        --mjs-city "Plan-les-Ouates" --mjs-postcode "1228" --mjs-lat 46.16647 --mjs-lng 6.10758
  *   Variante géocodée (adresses FRANCE uniquement, API IGN) :
- *   node scripts/seed-settings.mjs --project mjs-move-dev --mjs-address "<adresse postale>"
+ *   node scripts/seed-settings.mjs --project mjsmovedev --mjs-address "<adresse postale>"
  *   Options : --force (écrase un document existant), --dry-run (affiche sans écrire),
  *             --max-parking <CHF> (plafond anti-fraude du parking annuel, défaut 2400 ; "none" = aucun plafond).
  *
  *   Projet DÉJÀ initialisé — mettre à jour UNIQUEMENT le plafond du parking (merge, rien d'autre n'est touché) :
- *   node scripts/seed-settings.mjs --project mjs-move-dev --set-max-parking 2400     (ou "none" pour le retirer)
+ *   node scripts/seed-settings.mjs --project mjsmovedev --set-max-parking 2400     (ou "none" pour le retirer)
  *   (--mjs-* inutiles dans ce mode ; --dry-run accepté.)
  *
  * Émulateur local : définir $env:FIRESTORE_EMULATOR_HOST = "127.0.0.1:8080" et --project demo-mjs-move
@@ -113,7 +113,7 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const projectId = args.project;
   if (!projectId || projectId === true) {
-    throw new Error('Paramètre --project obligatoire (ex. mjs-move-dev, mjs-move, demo-mjs-move).');
+    throw new Error('Paramètre --project obligatoire (ex. mjsmovedev, mjs-move, demo-mjs-move).');
   }
 
   if (args['set-max-parking'] !== undefined) {

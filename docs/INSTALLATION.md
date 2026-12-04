@@ -32,8 +32,8 @@ Copy-Item .env.example .env.development.local
 | Variable | Description |
 |---|---|
 | `VITE_FIREBASE_API_KEY` | `apiKey` de la config Web Firebase |
-| `VITE_FIREBASE_AUTH_DOMAIN` | `authDomain` (ex. `mjs-move-dev.firebaseapp.com`) |
-| `VITE_FIREBASE_PROJECT_ID` | `projectId` (ex. `mjs-move-dev`) |
+| `VITE_FIREBASE_AUTH_DOMAIN` | `authDomain` (ex. `mjsmovedev.firebaseapp.com`) |
+| `VITE_FIREBASE_PROJECT_ID` | `projectId` (ex. `mjsmovedev`) |
 | `VITE_FIREBASE_STORAGE_BUCKET` | `storageBucket` |
 | `VITE_FIREBASE_MESSAGING_SENDER_ID` | `messagingSenderId` |
 | `VITE_FIREBASE_APP_ID` | `appId` |
@@ -66,7 +66,7 @@ npm run dev        # http://localhost:5173
 Initialiser les paramètres globaux dans l'émulateur (voir §6) puis créer un compte depuis l'application.
 
 ### b) Contre le projet Firebase de dev
-`VITE_USE_EMULATORS=false` et config du projet `mjs-move-dev` dans `.env.development.local`, puis `npm run dev`.
+`VITE_USE_EMULATORS=false` et config du projet `mjsmovedev` dans `.env.development.local`, puis `npm run dev`.
 
 ## 5. Scripts npm
 
@@ -102,20 +102,20 @@ Prérequis : `firebase-admin` (devDependency, installé par `npm ci`).
 3. Initialiser les paramètres globaux `appSettings/global` (devise **CHF** ; prix carburant 2.00 CHF/L, 52 semaines, 5 j/sem., 6 sem. de congés, 2 jours fériés supplémentaires → 228 jours, **arrondi aux 5 centimes** (`FIVE_CENTS`, usage suisse), parking et péage inclus) avec l'adresse MJS, destination par défaut des trajets : **Chemin du Pré-Fleuri 11, 1228 Plan-les-Ouates** (Genève). swisstopo ne référence pas le n° 11 et l'option `--mjs-address` ne géocode que via l'IGN (France) : passer les **coordonnées** :
    ```powershell
    # Site MJS de Plan-les-Ouates (recommandé ; --dry-run pour simuler)
-   node scripts/seed-settings.mjs --project mjs-move-prod --mjs-label "Chemin du Pré-Fleuri 11, 1228 Plan-les-Ouates" --mjs-city "Plan-les-Ouates" --mjs-postcode "1228" --mjs-lat 46.16647 --mjs-lng 6.10758
+   node scripts/seed-settings.mjs --project mjsmoveprod --mjs-label "Chemin du Pré-Fleuri 11, 1228 Plan-les-Ouates" --mjs-city "Plan-les-Ouates" --mjs-postcode "1228" --mjs-lat 46.16647 --mjs-lng 6.10758
    # Variante : adresse française géocodée via l'IGN (vérifier le résultat affiché)
-   node scripts/seed-settings.mjs --project mjs-move-prod --mjs-address "<adresse postale en France>"
+   node scripts/seed-settings.mjs --project mjsmoveprod --mjs-address "<adresse postale en France>"
    ```
    Options : `--force` (écrase un document existant), `--dry-run` (affiche sans écrire), `--max-parking <CHF>` (plafond anti-fraude du coût annuel de parking pris en compte ; défaut **2400** CHF/an, `none` = aucun plafond).
    Projet **déjà initialisé** (document existant, rien n'est écrasé sans `--force`) : pour ajouter / modifier uniquement le plafond du parking (merge, audit `SETTINGS_UPDATED`) :
    ```powershell
-   node scripts/seed-settings.mjs --project mjs-move-dev --set-max-parking 2400   # "none" pour le retirer
+   node scripts/seed-settings.mjs --project mjsmovedev --set-max-parking 2400   # "none" pour le retirer
    ```
    Le plafond reste ensuite modifiable dans *Administration → Paramètres tarifaires*.
 4. S'inscrire normalement dans l'application avec son e-mail professionnel. Comme tout nouveau compte, il est créé **inactif** et l'application affiche l'écran « compte en attente de validation ».
 5. Bootstraper ce premier compte (aucun ADMIN n'existe encore pour le valider) :
    ```powershell
-   node scripts/promote-admin.mjs --project mjs-move-prod --email prenom.nom@mjsuisse.ch
+   node scripts/promote-admin.mjs --project mjsmoveprod --email prenom.nom@mjsuisse.ch
    # → role = ADMIN et active = true ; --demote pour repasser USER
    ```
    Alternative sans script : console Firebase → Firestore → `users/{uid}` → `role` = `ADMIN`, `active` = `true` (et `publicProfiles/{uid}.active` = `true`) ; uid visible dans *Authentication → Utilisateurs*.

@@ -131,8 +131,8 @@ Détails, quotas et alternatives : [DEPENDANCES_EXTERNES.md](./DEPENDANCES_EXTER
 | Environnement | Projet Firebase | Usage |
 |---|---|---|
 | Local | émulateurs (`demo-mjs-move`) ou projet dev | Développement, tests des règles |
-| Développement | `mjs-move-dev` (alias `dev`) | Recette, previews de PR |
-| Production | `mjs-move-prod` (alias `prod`) | Collaborateurs MJS |
+| Développement | `mjsmovedev` (alias `dev`) | Recette, previews de PR |
+| Production | `mjsmoveprod` (alias `prod`) | Collaborateurs MJS |
 
 Les deux projets existent sur le compte Google dédié à MJS Move, avec Firestore en `europe-west6` (Zurich) ; les alias sont dans `.firebaserc`. Voir [FIREBASE.md](./FIREBASE.md) et [DEPLOIEMENT.md](./DEPLOIEMENT.md).
 

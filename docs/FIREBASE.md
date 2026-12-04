@@ -8,8 +8,8 @@ Les deux projets **existent** : ils ont été créés sur le compte Google dédi
 
 | Alias (`.firebaserc`) | Project ID | Région Firestore | Rôle |
 |---|---|---|---|
-| `dev` (défaut) | `mjs-move-dev` | `europe-west6` | Développement, recette, previews de PR |
-| `prod` | `mjs-move-prod` | `europe-west6` | Production |
+| `dev` (défaut) | `mjsmovedev` | `europe-west6` | Développement, recette, previews de PR |
+| `prod` | `mjsmoveprod` | `europe-west6` | Production |
 
 Si un projet est recréé un jour avec un autre ID, mettre à jour `.firebaserc` et les variables GitHub `FIREBASE_PROJECT_ID` / `VITE_FIREBASE_*`.
 
@@ -26,7 +26,7 @@ cd "C:\DEV\MJS Mobility\mjs-move"
 npx firebase login:add                    # ajoute le compte pro (navigateur), sans déconnecter le compte existant
 npx firebase login:list                   # vérifier les comptes connus
 npx firebase login:use <compte-google-dédié-mjs-move>   # associe CE dossier au compte pro
-npx firebase projects:list                # doit lister mjs-move-dev / mjs-move-prod
+npx firebase projects:list                # doit lister mjsmovedev / mjsmoveprod
 ```
 
 `login:use` exécuté dans le dossier du projet n'enregistre l'association que pour ce dossier : les autres projets du poste continuent d'utiliser leur compte. Vérifier avec `npx firebase login:list` avant toute commande `deploy`. Ne **pas** utiliser `firebase logout` (déconnecterait le compte des autres projets).
@@ -37,7 +37,7 @@ La CI GitHub n'utilise aucun compte personnel : elle s'authentifie avec un **com
 
 Les projets sont déjà créés ; cette section sert de checklist de configuration (et de procédure si un projet devait être recréé). Se connecter à <https://console.firebase.google.com> avec le **compte Google dédié** (profil de navigateur distinct pour ne pas mélanger avec un compte personnel).
 
-1. (Recréation uniquement) *Ajouter un projet* → nom `MJS Move Dev` / `MJS Move`, ID `mjs-move-dev` / `mjs-move-prod`.
+1. (Recréation uniquement) *Ajouter un projet* → nom `MJS Move Dev` / `MJS Move`, ID `mjsmovedev` / `mjsmoveprod`.
 2. Google Analytics : **désactivé** (inutile, évite des données supplémentaires).
 3. Plan : laisser **Spark**. Ne pas associer de compte de facturation.
 

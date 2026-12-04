@@ -9,7 +9,7 @@
  *   2. Générer une clé de compte de service (console Firebase > Paramètres du projet > Comptes de service),
  *      l'enregistrer HORS du dépôt Git (ex. C:\secrets\mjs-move-sa.json), puis :
  *        $env:GOOGLE_APPLICATION_CREDENTIALS = "C:\secrets\mjs-move-sa.json"
- *   3. node scripts/promote-admin.mjs --project mjs-move-dev --email prenom.nom@mjsuisse.ch
+ *   3. node scripts/promote-admin.mjs --project mjsmovedev --email prenom.nom@mjsuisse.ch
  *      (option --demote pour repasser USER). La personne se reconnecte / recharge l'app.
  *   4. Supprimer la clé locale si elle n'est plus utile (ou la révoquer dans la console).
  *
