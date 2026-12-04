@@ -20,6 +20,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Correctif : participation calculée depuis le point de RDV convenu (coefficient de distance recalculé à l'acceptation d'un point de rendez-vous, `Booking.coefficientBasis`).
 
 ### Sécurité
+- Compteurs du trajet : le conducteur ne peut plus modifier `seatsTaken` / `pendingCount` sans décider dans le même batch de la réservation citée par `rides.lastDecisionId` (empêchait de faire payer le coût total à un seul passager en baissant `seatsTaken` avant la clôture).
+- Snapshot vérifié à la publication : prix du carburant = paramètres admin, coût carburant = distance × consommation × prix (± 1 c), consommation ≤ 30 L/100 km, péage ≤ 100 CHF et nul si exclu, parking nul si exclu, distance routière ≤ 3 × vol d'oiseau + 20 km. Péage non modifiable dès qu'un passager est confirmé.
+- Domicile : changement horodaté (`users.homeAddressUpdatedAt`), réservation basée sur le domicile possible 24 h après ; un domicile renseigné ne peut plus être effacé (empêchait un faux domicile près de MJS pour obtenir un coefficient 0).
+- Une place confirmée ne peut plus être annulée par le passager après l'heure de départ (échappait au paiement).
 - Sécurité : montants de clôture vérifiés par les règles (chaque paiement = coût figé × coefficient ÷ passagers confirmés, à un pas d'arrondi près ; parts `finalShares` bornées).
 
 ## [0.1.0] — 2026-10-07

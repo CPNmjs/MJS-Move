@@ -58,7 +58,8 @@ service cloud.firestore {
 
       allow create: if signedIn() && uid() == userId
         && request.resource.data.keys().hasOnly(['firstName', 'lastName', 'email', 'phone', 'homeAddress',
-             'role', 'active', 'approvedAt', 'vehicle', 'lastTollCents', 'createdAt'])
+             'role', 'active', 'approvedAt', 'vehicle', 'lastTollCents', 'createdAt', 'homeAddressUpdatedAt'])
+        && request.resource.data.get('homeAddressUpdatedAt', null) == null
         && request.resource.data.keys().hasAll(['firstName', 'lastName', 'email', 'role', 'active', 'approvedAt', 'createdAt'])
         && request.resource.data.role == 'USER'
         // Inscription soumise à validation : le compte naît inactif et jamais validé, seul un ADMIN l'active.
@@ -72,8 +73,10 @@ service cloud.firestore {
       // ne peut modifier ni son rôle, ni son statut actif, ni son email.
       allow update: if (
           signedIn() && uid() == userId
-          && changedKeys().hasOnly(['firstName', 'lastName', 'phone', 'homeAddress', 'vehicle', 'lastTollCents'])
+          && changedKeys().hasOnly(['firstName', 'lastName', 'phone', 'homeAddress', 'vehicle', 'lastTollCents',
+               'homeAddressUpdatedAt'])
           && validUserFields(request.resource.data)
+          && homeAddressChangeValid()
         ) || (
           isAdmin()
           && changedKeys().hasOnly(['role', 'active', 'approvedAt'])
@@ -83,6 +86,32 @@ service cloud.firestore {
         );
 
       allow delete: if false;
+    }
+
+    /**
+     * [securite-domicile] Le coefficient HOME est calculé depuis le domicile au moment de la demande. Pour empêcher de
+     * déclarer un faux domicile (ex. à côté de MJS → coefficient 0) le temps de réserver :
+     * - un domicile renseigné ne peut plus être effacé ;
+     * - tout CHANGEMENT de domicile (pas la première saisie, à l'onboarding) horodate homeAddressUpdatedAt,
+     *   et une demande de place basée sur le domicile n'est possible que 24 h après (cf. homeAddressSettled).
+     */
+    function homeAddressChangeValid() {
+      let before = resource.data.get('homeAddress', null);
+      let after = request.resource.data;
+      let stamp = after.get('homeAddressUpdatedAt', null);
+      return (before == null || after.get('homeAddress', null) != null)
+        && (
+          // domicile inchangé : l'horodatage ne bouge pas
+          (!('homeAddress' in changedKeys()) && !('homeAddressUpdatedAt' in changedKeys()))
+          // première saisie : horodatage facultatif (null ou maintenant)
+          || (before == null && (stamp == null || stamp == request.time))
+          // changement : horodatage obligatoire
+          || (before != null && 'homeAddress' in changedKeys() && stamp == request.time)
+        );
+    }
+    function homeAddressSettled(u) {
+      let stamp = u.get('homeAddressUpdatedAt', null);
+      return stamp == null || stamp <= request.time - duration.value(24, 'h');
     }
 
     /** approvedAt : posé une seule fois (jamais validé auparavant), à l'activation, à l'heure serveur. */
@@ -158,6 +187,19 @@ service cloud.firestore {
       );
     }
 
+    /**
+     * [securite-snapshot] À la publication, le prix du carburant est celui des paramètres admin courants, et péage /
+     * parking valent 0 si l'admin les a exclus (cf. buildRideSnapshot). Sans paramètres (projet vierge) : pas de contrôle.
+     */
+    function snapshotMatchesSettings(s) {
+      return !exists(settingsPath()) || snapshotMatches(s, globalSettings());
+    }
+    function snapshotMatches(s, st) {
+      return s.fuelPriceUsedCents == st.fuelPricePerLiterCents
+        && (st.get('includeToll', true) == true || s.tollUsedCents == 0)
+        && (st.get('includeParking', true) == true || s.parkingDailyCostCents == 0);
+    }
+
     function validSnapshot(s) {
       return s is map
         && s.keys().hasOnly(['fuelPriceUsedCents', 'workingDaysUsed', 'annualParkingCostUsedCents', 'consumptionUsed',
@@ -171,10 +213,12 @@ service cloud.firestore {
         && s.fuelPriceUsedCents is number && s.fuelPriceUsedCents >= 0
         && s.workingDaysUsed is number && s.workingDaysUsed >= 0
         && s.annualParkingCostUsedCents is number && s.annualParkingCostUsedCents >= 0
-        && s.consumptionUsed is number && s.consumptionUsed >= 0
+        && s.consumptionUsed is number && s.consumptionUsed >= 0 && s.consumptionUsed <= 30
         && s.roadDistanceKm is number && s.roadDistanceKm > 0
-        && s.tollUsedCents is number && s.tollUsedCents >= 0
+        && s.tollUsedCents is number && s.tollUsedCents >= 0 && s.tollUsedCents <= 10000
         && s.fuelCostCents is number && s.fuelCostCents >= 0
+        // [securite-snapshot] carburant = km × L/100 km ÷ 100 × prix (± 1 centime d'arrondi, cf. calculateFuelCost)
+        && math.abs(s.fuelCostCents - s.roadDistanceKm * s.consumptionUsed * s.fuelPriceUsedCents / 100.0) <= 1
         && s.parkingDailyCostCents is number && s.parkingDailyCostCents >= 0
         && s.calculatedTripCostCents == s.fuelCostCents + s.parkingDailyCostCents + s.tollUsedCents
         && s.rounding in ['CENT', 'FIVE_CENTS', 'TEN_CENTS', 'FIFTY_CENTS']
@@ -198,6 +242,10 @@ service cloud.firestore {
         && d.seatsTaken == 0 && d.pendingCount == 0
         && validSnapshot(d.snapshot)
         && parkingWithinCap(d.snapshot)
+        && snapshotMatchesSettings(d.snapshot)
+        // [securite-snapshot] distance routière plausible : ≤ 3 × vol d'oiseau + 20 km (détours, relief)
+        && d.snapshot.roadDistanceKm
+             <= 3.0 * math.sqrt(distSq(d.departure.location, d.destination.location)) * 6371.0 + 20.0
         && d.status == 'OPEN'
         && isStrOrNull(d.recurrenceGroupId, 64)
         && d.finalShares == null && d.completedAt == null && d.cancelledAt == null
@@ -216,12 +264,14 @@ service cloud.firestore {
         // Modification du péage (snapshot recalculé, seuls péage et total changent). Les champs parking ne
         // pouvant pas changer, le plafond en vigueur n'est pas re-vérifié (le snapshot publié reste figé) ;
         // parkingCapApplied peut seulement être matérialisé (absent → false) sur un snapshot ancien.
+        // [securite-snapshot] Interdit dès qu'un passager est confirmé : il s'est engagé sur le coût affiché.
         (changedKeys().hasOnly(['snapshot'])
+          && before.seatsTaken == 0
           && after.snapshot.diff(before.snapshot).affectedKeys().hasOnly(['tollUsedCents', 'calculatedTripCostCents', 'parkingCapApplied'])
           && after.snapshot.get('parkingCapApplied', false) == before.snapshot.get('parkingCapApplied', false)
           && validSnapshot(after.snapshot))
-        // Acceptation / refus (compteurs maintenus en transaction, cf. règles bookings)
-        || (changedKeys().hasOnly(['seatsTaken', 'pendingCount']) && countersValid(after))
+        // Acceptation / refus : compteurs liés à la réservation décidée DANS CE MÊME BATCH (lastDecisionId).
+        || driverCounterUpdate(after.get('lastDecisionId', ''))
         || rideCancelUpdate()
         // Clôture : parts figées, une par passager confirmé, chacune bornée par coût ÷ passagers (+ 1 pas d'arrondi).
         // Le montant exact (avec coefficient) est vérifié par paiement (validPaymentCreate).
@@ -235,6 +285,32 @@ service cloud.firestore {
           && after.pendingCount == 0
           && after.passengerKm is number && after.passengerKm >= 0)
       );
+    }
+
+    /**
+     * [securite-compteurs] Le conducteur ne modifie seatsTaken / pendingCount QUE pour refléter la décision qu'il
+     * prend dans le même batch sur la réservation `bid` (= request.resource.data.lastDecisionId) de CE trajet :
+     * deltas imposés selon la transition. Sans cela, il pourrait baisser seatsTaken avant la clôture et faire
+     * payer le coût total à un seul passager (le diviseur des parts est seatsTaken).
+     */
+    function driverCounterUpdate(bid) {
+      let before = resource.data;
+      let after = request.resource.data;
+      let bBefore = get(bookingPath(bid)).data;
+      let bAfter = getAfter(bookingPath(bid)).data;
+      return changedKeys().hasOnly(['seatsTaken', 'pendingCount', 'lastDecisionId'])
+        && countersValid(after)
+        && bid is string && bid.size() > 0 && bid.size() <= 300
+        && bAfter.rideId == request.resource.id && bAfter.driverId == uid()
+        && bAfter.decidedAt == request.time
+        && (
+          (bBefore.status == 'PENDING' && bAfter.status == 'CONFIRMED'
+            && after.seatsTaken == before.seatsTaken + 1 && after.pendingCount == before.pendingCount - 1)
+          || (bBefore.status == 'PENDING' && bAfter.status == 'REJECTED'
+            && after.seatsTaken == before.seatsTaken && after.pendingCount == before.pendingCount - 1)
+          || (bBefore.status == 'CONFIRMED' && bAfter.status == 'REJECTED'
+            && after.seatsTaken == before.seatsTaken - 1 && after.pendingCount == before.pendingCount)
+        );
     }
 
     // --- [securite-cloture] Contrôle des montants à la clôture.
@@ -342,7 +418,8 @@ service cloud.firestore {
      */
     function requestCoefficientValid(bookingId, d, ride) {
       let home = me().get('homeAddress', null);
-      return (basisOf(d) == 'HOME' && home is map && coefficientMatches(d.coefficient, home.location, ride))
+      return (basisOf(d) == 'HOME' && home is map && homeAddressSettled(me())
+          && coefficientMatches(d.coefficient, home.location, ride))
         || (basisOf(d) == 'MEETING_POINT' && exists(convPath(bookingId))
           && agreedOf(get(convPath(bookingId)).data) is map
           && coefficientMatches(d.coefficient, agreedOf(get(convPath(bookingId)).data).location, ride));
@@ -401,7 +478,10 @@ service cloud.firestore {
         && (
           (resource.data.status == 'PENDING' && rideAfter.pendingCount == rideBefore.pendingCount - 1
             && rideAfter.seatsTaken == rideBefore.seatsTaken)
-          || (resource.data.status == 'CONFIRMED' && rideAfter.seatsTaken == rideBefore.seatsTaken - 1
+          // [securite-annulation] place confirmée : annulable seulement AVANT le départ (sinon le passager
+          // transporté échapperait au paiement créé à la clôture).
+          || (resource.data.status == 'CONFIRMED' && request.time < rideBefore.departureAt
+            && rideAfter.seatsTaken == rideBefore.seatsTaken - 1
             && rideAfter.pendingCount == rideBefore.pendingCount)
         );
     }

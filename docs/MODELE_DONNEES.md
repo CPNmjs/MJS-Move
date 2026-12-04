@@ -58,6 +58,7 @@ Cycle de vie d'un compte : inscription → `active = false`, `approvedAt = null`
 | `approvedAt` | Timestamp \| null | **`null` à la création** (imposé par les rules) ; posé une seule fois par un ADMIN, à la 1re validation (`== request.time`, avec `active = true`), conservé ensuite (réactivation incluse). En attente = `active == false && approvedAt == null` ; désactivé = `active == false && approvedAt != null`. Les documents antérieurs sont migrés par `scripts/migrate-approvedAt.mjs` (une requête `approvedAt == null` ne trouve pas un champ absent) |
 | `vehicle` | `VehicleProfile` | `{ label, consumptionLPer100, maxPassengers (0–8), annualParkingCostCents }`, champs nullables. `annualParkingCostCents` est conservé tel que déclaré ; le plafond `appSettings.maxAnnualParkingCostCents` s'applique dans le snapshot des trajets |
 | `lastTollCents` | number \| null | dernier péage saisi (pré-remplissage) |
+| `homeAddressUpdatedAt` | timestamp \| null (facultatif) | dernier **changement** de domicile (`request.time`, imposé par les rules ; absent/null à la première saisie). Réservation basée sur le domicile possible 24 h après |
 | `createdAt` | Timestamp | serveur |
 
 Écrit par : `authService.signUp` (batch `users` + `publicProfiles`), `profileService.*` (batch avec `publicProfiles`), `rideService.publishRides` / `updateRideToll` (`lastTollCents`), `adminService.setUserActive` / `setUserRole`.
@@ -86,6 +87,7 @@ Lecture document par document (`get`) uniquement pour les utilisateurs non-admin
 | `seatsTotal` | int 1–8 | ≤ `vehicle.maxPassengers` si renseigné |
 | `seatsTaken` | int | nb de passagers CONFIRMED, maintenu **en transaction** ; rules : `seatsTaken <= seatsTotal` |
 | `pendingCount` | int | nb de demandes PENDING (badge conducteur) |
+| `lastDecisionId` | string (facultatif) | id de la dernière réservation décidée par le conducteur : les rules lient toute variation des compteurs par le conducteur à la décision de CETTE réservation dans le même batch |
 | `snapshot` | `RideSnapshot` | paramètres figés à la publication (§18) : `fuelPriceUsedCents, workingDaysUsed, annualParkingCostUsedCents, consumptionUsed, roadDistanceKm, tollUsedCents, fuelCostCents, parkingDailyCostCents, calculatedTripCostCents, rounding, distanceSource, parkingCapApplied`. Invariant vérifié par les rules : `calculatedTripCostCents = fuelCostCents + parkingDailyCostCents + tollUsedCents`. `annualParkingCostUsedCents` = coût annuel retenu **après** plafonnement (`min(parking déclaré, appSettings.maxAnnualParkingCostCents)`) ; `parkingCapApplied` (bool) = le plafond a réduit un parking inclus dans le coût — absent sur les snapshots antérieurs (lu `false`) |
 | `status` | `OPEN` → `COMPLETED` \| `CANCELLED` | |
 | `recurrenceGroupId` | string \| null | commun aux occurrences d'un trajet récurrent (max 60 par publication) |

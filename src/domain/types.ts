@@ -51,6 +51,8 @@ export interface UserPrivate {
   email: string;
   phone: string | null;
   homeAddress: Address | null; // obligatoire après onboarding
+  /** Dernier CHANGEMENT de domicile (null : jamais changé depuis la première saisie). Réservation possible 24 h après. */
+  homeAddressUpdatedAt?: Date | null;
   role: Role;
   active: boolean;
   /**

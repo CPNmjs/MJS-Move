@@ -196,7 +196,7 @@ describe('bookings — décision du conducteur', () => {
   const decide = (db: Firestore, bookingId: string, status: string, ride: Record<string, number>) => {
     const batch = writeBatch(db);
     batch.update(doc(db, 'bookings', bookingId), { status, decidedAt: serverTimestamp() });
-    batch.update(doc(db, 'rides', 'r1'), ride);
+    batch.update(doc(db, 'rides', 'r1'), { ...ride, lastDecisionId: bookingId });
     return batch.commit();
   };
 
