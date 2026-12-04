@@ -239,6 +239,9 @@ export const rideService: RideService = {
       const ride = toRide(rideSnap);
       if (ride.driverId !== uid) throw new AppError('NOT_ALLOWED', 'Seul le conducteur peut modifier ce trajet.');
       if (ride.status !== 'OPEN') throw new AppError('RIDE_NOT_OPEN', "Ce trajet n'est plus ouvert.");
+      if (ride.seatsTaken > 0) {
+        throw new AppError('NOT_ALLOWED', 'Le péage ne peut plus être modifié : des passagers ont déjà été acceptés.');
+      }
       const snapshot = withUpdatedToll(ride.snapshot, settings.includeToll ? toll : 0);
       const batch = writeBatch(db);
       batch.update(docRef(COL.rides, rideId), { snapshot: { ...snapshot } });

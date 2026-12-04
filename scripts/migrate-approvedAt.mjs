@@ -13,8 +13,8 @@
  *
  * Usage :
  *   $env:GOOGLE_APPLICATION_CREDENTIALS = "C:\secrets\mjs-move-sa.json"   # clé HORS Git
- *   node scripts/migrate-approvedAt.mjs --project mjs-move-dev --dry-run  # affiche sans écrire
- *   node scripts/migrate-approvedAt.mjs --project mjs-move-dev
+ *   node scripts/migrate-approvedAt.mjs --project mjsmovedev --dry-run  # affiche sans écrire
+ *   node scripts/migrate-approvedAt.mjs --project mjsmovedev
  * Émulateur : $env:FIRESTORE_EMULATOR_HOST="127.0.0.1:8080" puis --project demo-mjs-move.
  */
 import { applicationDefault, initializeApp } from 'firebase-admin/app';

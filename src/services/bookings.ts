@@ -42,6 +42,8 @@ import {
 import type { Booking, GeoPoint, Ride } from '../domain/types';
 
 const MY_BOOKINGS_LIMIT = 50;
+/** Délai après un changement de domicile avant de réserver sur la base du domicile (miroir de homeAddressSettled). */
+const HOME_CHANGE_DELAY_MS = 24 * 3600_000;
 /** Collection de la messagerie (cf. chat.ts ; dupliqué pour éviter un import circulaire). */
 const CONVERSATIONS_COL = 'conversations';
 
@@ -77,7 +79,12 @@ async function decide(bookingId: string, decision: 'CONFIRMED' | 'REJECTED'): Pr
       }
 
       tx.update(bookingRef, { status: decision, decidedAt: serverTimestamp() });
-      tx.update(rideRef, { seatsTaken: Math.max(0, seatsTaken), pendingCount: Math.max(0, pendingCount) });
+      // lastDecisionId : les rules lient la variation des compteurs à CETTE réservation (cf. driverCounterUpdate).
+      tx.update(rideRef, {
+        seatsTaken: Math.max(0, seatsTaken),
+        pendingCount: Math.max(0, pendingCount),
+        lastDecisionId: bookingId,
+      });
       appendAudit(tx, {
         action: decision === 'CONFIRMED' ? 'BOOKING_ACCEPTED' : 'BOOKING_REJECTED',
         actorId: uid,
@@ -148,6 +155,13 @@ export const bookingService: BookingService = {
         // Prise en charge (§20) : point de RDV convenu s'il existe, sinon domicile.
         const agreed = await readAgreedLocation(tx, bookingIdFor(rideId, uid));
         const coefficientBasis = agreed ? 'MEETING_POINT' : 'HOME';
+        const changedAt = me.homeAddressUpdatedAt?.getTime();
+        if (!agreed && changedAt !== undefined && Date.now() - changedAt < HOME_CHANGE_DELAY_MS) {
+          throw new AppError(
+            'NOT_ALLOWED',
+            'Vous avez changé d’adresse récemment : vous pourrez réserver 24 h après ce changement (ou convenez d’un point de rendez-vous avec le conducteur).',
+          );
+        }
         const coefficient = coefficientFromPickup(agreed ?? home.location, ride);
         tx.set(bookingRef, {
           rideId,
@@ -184,6 +198,9 @@ export const bookingService: BookingService = {
         if (booking.status === 'PENDING') {
           tx.update(rideRef, { pendingCount: Math.max(0, ride.pendingCount - 1) });
         } else if (booking.status === 'CONFIRMED') {
+          if (ride.departureAt.getTime() <= Date.now()) {
+            throw new AppError('NOT_ALLOWED', 'Le trajet a déjà eu lieu : la réservation ne peut plus être annulée.');
+          }
           tx.update(rideRef, { seatsTaken: Math.max(0, ride.seatsTaken - 1) });
         } else {
           throw new AppError('NOT_ALLOWED', 'Cette réservation est déjà close.');

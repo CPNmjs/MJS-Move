@@ -21,7 +21,7 @@ Légende : ✅ autorisé · ⚠️ autorisé sous conditions · ❌ refusé. « 
 
 | Collection | Lire | Lister | Créer | Modifier | Supprimer |
 |---|---|---|---|---|---|
-| `users/{uid}` | propriétaire, ADMIN | ADMIN | ⚠️ soi-même uniquement, `role=USER`, **`active=false`**, **`approvedAt=null`** (en attente de validation), e-mail = jeton | ⚠️ propriétaire : `firstName, lastName, phone, homeAddress, vehicle, lastTollCents` ; ADMIN : `role, active, approvedAt` uniquement (`approvedAt` posé une seule fois, à l'activation, `== request.time`) | ❌ |
+| `users/{uid}` | propriétaire, ADMIN | ADMIN | ⚠️ soi-même uniquement, `role=USER`, **`active=false`**, **`approvedAt=null`** (en attente de validation), e-mail = jeton | ⚠️ propriétaire : `firstName, lastName, phone, homeAddress, vehicle, lastTollCents, homeAddressUpdatedAt` (changement de domicile horodaté `== request.time`, domicile non effaçable) ; ADMIN : `role, active, approvedAt` uniquement (`approvedAt` posé une seule fois, à l'activation, `== request.time`) | ❌ |
 | `publicProfiles/{uid}` | actif (document par document) | ADMIN | ⚠️ soi-même, **`active=false`** | ⚠️ propriétaire : nom, initiales, commune, véhicule ; ADMIN : `active` | ❌ |
 | `rides/{id}` | actif | actif | ⚠️ actif, `driverId = soi`, statut OPEN, compteurs à 0, départ arrondi, snapshot cohérent, 1–8 places | ⚠️ voir §3.1 | ❌ |
 | `bookings/{rideId}_{uid}` | passager, conducteur, ADMIN | ⚠️ requête filtrée sur `passengerId == uid` ou `driverId == uid` (ADMIN : libre) | ⚠️ passager, id déterministe, trajet OPEN, futur, non complet, pas son propre trajet, compteur du trajet incrémenté, coefficient recalculé (±0,03) | ⚠️ voir §3.2 | ❌ |

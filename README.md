@@ -59,7 +59,7 @@ Copy-Item .env.example .env.development.local   # puis compléter les valeurs
 
 ## Firebase
 
-Deux projets **existants**, créés sur le compte Google dédié à MJS Move : **dev** (`mjs-move-dev`) et **prod** (`mjs-move-prod`), alias `dev` / `prod` dans `.firebaserc`, Firestore en **`europe-west6` (Zurich)**. Services utilisés : Authentication *e-mail/mot de passe*, Firestore, Hosting. Procédure, App Check optionnel et estimation des quotas Spark (≈ 16 % des lectures gratuites en usage nominal) : [docs/FIREBASE.md](docs/FIREBASE.md).
+Deux projets **existants**, créés sur le compte Google dédié à MJS Move : **dev** (`mjsmovedev`) et **prod** (`mjsmoveprod`), alias `dev` / `prod` dans `.firebaserc`, Firestore en **`europe-west6` (Zurich)**. Services utilisés : Authentication *e-mail/mot de passe*, Firestore, Hosting. Procédure, App Check optionnel et estimation des quotas Spark (≈ 16 % des lectures gratuites en usage nominal) : [docs/FIREBASE.md](docs/FIREBASE.md).
 
 > CLI Firebase : utiliser **uniquement le compte Google pro dédié**, associé à ce dossier via `npx firebase login:add` puis `npx firebase login:use <compte-google-dédié-mjs-move>` (n'affecte pas les autres projets du poste). La CI utilise un compte de service.
 
@@ -128,11 +128,11 @@ Tout nouveau compte est créé **inactif** et doit être validé par un ADMIN (*
 ```powershell
 # appSettings/global — site MJS (Chemin du Pré-Fleuri 11, 1228 Plan-les-Ouates) en coordonnées,
 # car swisstopo ne référence pas le n° 11 ; devise CHF, arrondi par défaut aux 5 centimes
-node scripts/seed-settings.mjs --project mjs-move-prod --mjs-label "Chemin du Pré-Fleuri 11, 1228 Plan-les-Ouates" --mjs-city "Plan-les-Ouates" --mjs-postcode "1228" --mjs-lat 46.16647 --mjs-lng 6.10758
+node scripts/seed-settings.mjs --project mjsmoveprod --mjs-label "Chemin du Pré-Fleuri 11, 1228 Plan-les-Ouates" --mjs-city "Plan-les-Ouates" --mjs-postcode "1228" --mjs-lat 46.16647 --mjs-lng 6.10758
 # (plafond anti-fraude du parking annuel : 2400 CHF/an par défaut, --max-parking <CHF> | none)
 # projet déjà initialisé : ne régler que ce plafond (merge) → --set-max-parking 2400
 # ... s'inscrire dans l'application (écran « en attente de validation »), puis :
-node scripts/promote-admin.mjs --project mjs-move-prod --email prenom.nom@mjsuisse.ch    # role=ADMIN + active=true
+node scripts/promote-admin.mjs --project mjsmoveprod --email prenom.nom@mjsuisse.ch    # role=ADMIN + active=true
 ```
 
 Les inscrits suivants sont validés depuis l'application par cet ADMIN.

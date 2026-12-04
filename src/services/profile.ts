@@ -1,4 +1,4 @@
-import { getDoc, writeBatch } from 'firebase/firestore';
+import { getDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { AppError, type ProfileService } from './contracts';
 import { COL, docRef, getCurrentUser, guard, initialsOf, requireUid, toPublicProfile } from './internal';
@@ -52,6 +52,7 @@ export const profileService: ProfileService = {
     const uid = requireUid();
     if (!validAddress(address)) throw new AppError('INVALID_ADDRESS', 'Adresse invalide.');
     await guard(async () => {
+      const current = await getCurrentUser();
       const batch = writeBatch(db);
       batch.update(docRef(COL.users, uid), {
         homeAddress: {
@@ -60,6 +61,8 @@ export const profileService: ProfileService = {
           postcode: address.postcode,
           location: { lat: address.location.lat, lng: address.location.lng },
         },
+        // Changement (pas la première saisie) : horodaté, exigé par les rules (réservation possible 24 h après).
+        ...(current.homeAddress ? { homeAddressUpdatedAt: serverTimestamp() } : {}),
       });
       // Seule la commune est publique.
       batch.update(docRef(COL.publicProfiles, uid), { city: address.city });
