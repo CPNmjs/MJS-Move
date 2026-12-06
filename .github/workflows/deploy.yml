@@ -60,8 +60,8 @@ jobs:
 
   firestore:
     # Optionnel : déploie aussi firestore.rules + firestore.indexes.json.
-    # Activé seulement si la variable d'environnement `DEPLOY_FIRESTORE_RULES` vaut "true" ET que le compte de service
-    # possède les rôles "Firebase Rules Admin" et "Cloud Datastore Index Admin" (voir docs/DEPLOIEMENT.md).
+    # Activé seulement si la variable de DÉPÔT `DEPLOY_FIRESTORE_RULES` vaut "true" (une variable d'environnement n'est
+    # pas visible dans le `if:` d'un job) ET que le compte de service possède les rôles requis (voir docs/DEPLOIEMENT.md).
     name: Déploiement rules & index Firestore (optionnel)
     needs: ci
     if: ${{ vars.DEPLOY_FIRESTORE_RULES == 'true' }}
@@ -79,16 +79,13 @@ jobs:
       - name: Installer les dépendances
         run: npm ci
 
-      - name: Écrire les identifiants du compte de service (fichier temporaire hors dépôt)
-        run: printf '%s' "$SA_JSON" > "$RUNNER_TEMP/sa.json"
-        env:
-          SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MJS_MOVE_PROD }}
+      # Authentification Google (définit GOOGLE_APPLICATION_CREDENTIALS, fichier temporaire supprimé en fin de job).
+      # Rôles requis sur le compte de service : Firebase Rules Admin, Cloud Datastore Index Admin,
+      # Service Usage Consumer (voir docs/DEPLOIEMENT.md).
+      - name: Authentification Google Cloud (compte de service)
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MJS_MOVE_PROD }}
 
       - name: firebase deploy --only firestore:rules,firestore:indexes
         run: npx firebase deploy --only firestore:rules,firestore:indexes --project "${{ vars.FIREBASE_PROJECT_ID }}" --non-interactive
-        env:
-          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
-
-      - name: Nettoyage
-        if: always()
-        run: rm -f "$RUNNER_TEMP/sa.json"
