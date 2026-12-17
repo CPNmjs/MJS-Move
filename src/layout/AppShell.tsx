@@ -7,6 +7,7 @@ import { useUnreadConversations } from '@/features/messages/conversationsContext
 import { cn, Icon, MjsEmblem, SkeletonList, Skeleton } from '@/ui';
 import { BottomNavigation } from './BottomNavigation';
 import { Sidebar } from './Sidebar';
+import { useKeyboardOpen } from './useKeyboardOpen';
 import { usePendingRequests, usePendingUsers } from './usePendingRequests';
 
 /** Squelette affiché pendant le chargement d'une page lazy. */
@@ -22,7 +23,8 @@ export function PageFallback() {
 
 /**
  * Coquille de l'application connectée.
- * - Mobile/tablette : barre de marque compacte en haut + navigation basse fixe.
+ * - Mobile/tablette : barre de marque en haut, navigation en bas, et seul `<main>` défile entre les deux. Le document
+ *   lui-même ne défile pas : la navigation ne bouge donc jamais avec la page ni avec la barre d'adresse du navigateur.
  * - Desktop (≥ lg) : sidebar fixe + zone de contenu large (max 1200 px) — les pages organisent leur grille.
  * Les pages sont rendues dans `<main id="main">` ; un lien d'évitement permet d'y sauter au clavier.
  */
@@ -43,18 +45,20 @@ function AppShellFrame() {
   const unread = useUnreadConversations();
   const { pathname } = useLocation();
   const mainRef = useRef<HTMLElement>(null);
+  const keyboardOpen = useKeyboardOpen();
   // Fil de conversation sur mobile : plein écran (pas de nav basse, saisie collée en bas).
   const immersive = /^\/messages\/.+/.test(pathname);
   const messagesActive = pathname === '/messages' || pathname.startsWith('/messages/');
 
   // Remonte en haut et déplace le focus vers le contenu à chaque navigation (lecteurs d'écran).
   useEffect(() => {
-    window.scrollTo({ top: 0 });
+    window.scrollTo({ top: 0 }); // desktop : défilement du document
+    mainRef.current?.scrollTo({ top: 0 }); // mobile : défilement de <main>
     mainRef.current?.focus({ preventScroll: true });
   }, [pathname]);
 
   return (
-    <div className="min-h-dvh bg-canvas">
+    <div className="flex h-dvh flex-col overflow-hidden bg-canvas lg:block lg:h-auto lg:min-h-dvh lg:overflow-visible">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:rounded-lg focus:bg-ink focus:px-4 focus:py-2 focus:text-white"
@@ -65,7 +69,7 @@ function AppShellFrame() {
       <Sidebar user={user} pendingCount={pending} pendingUsersCount={pendingUsers} unreadCount={unread} />
 
       {/* Barre de marque mobile */}
-      <header className="sticky top-0 z-30 border-b border-line/70 bg-canvas/90 pt-safe backdrop-blur-xl lg:hidden">
+      <header className="shrink-0 border-b border-line/70 bg-canvas pt-safe lg:hidden">
         <div className="flex h-12 items-center justify-between px-[max(1rem,var(--safe-left))]">
           <Link to="/" className="flex items-center gap-2 rounded-md" aria-label="MJS Move — accueil">
             <MjsEmblem size={22} />
@@ -115,8 +119,10 @@ function AppShellFrame() {
         ref={mainRef}
         tabIndex={-1}
         className={cn(
+          // `relative` : contient les éléments absolus (listes, textes sr-only), sinon ils feraient défiler le document.
+          'relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain lg:overflow-visible',
           'px-[max(1rem,var(--safe-left))] pt-5 outline-none sm:px-6 lg:ml-68 lg:px-10 lg:pb-12 lg:pt-10',
-          immersive ? 'pb-0' : 'pb-[calc(var(--bottom-nav-h)+var(--safe-bottom)+2rem)]',
+          immersive ? 'pb-0' : 'pb-8',
         )}
       >
         <div className="mx-auto w-full max-w-[1200px]">
@@ -126,7 +132,7 @@ function AppShellFrame() {
         </div>
       </main>
 
-      {!immersive && <BottomNavigation pendingCount={pending} />}
+      {!immersive && !keyboardOpen && <BottomNavigation pendingCount={pending} />}
     </div>
   );
 }

@@ -17,6 +17,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Projets Firebase réels : `mjs-move-dev` et `mjs-move-prod` (Firestore `europe-west6`).
 
 ### Corrigé
+- Saisie d'adresse : la liste de suggestions n'est plus recouverte par les boutons « Retour » / « Continuer ».
+- Mobile : barre de menu immobile en bas de l'écran (seul le contenu défile) ; elle s'efface pendant la saisie au clavier et revient à sa fermeture.
 - Correctif : participation calculée depuis le point de RDV convenu (coefficient de distance recalculé à l'acceptation d'un point de rendez-vous, `Booking.coefficientBasis`).
 
 ### Sécurité
