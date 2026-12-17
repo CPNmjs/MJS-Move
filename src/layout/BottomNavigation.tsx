@@ -8,13 +8,13 @@ export interface BottomNavigationProps {
   pendingCount?: number;
 }
 
-/** Barre de navigation basse fixe (mobile/tablette < lg), safe area iPhone incluse. */
+/** Barre de navigation basse (mobile/tablette < lg), dernier élément de la colonne d'`AppShell`. Safe area incluse. */
 export function BottomNavigation({ pendingCount = 0 }: BottomNavigationProps) {
   const { pathname } = useLocation();
   return (
     <nav
       aria-label="Navigation principale"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/92 pb-safe backdrop-blur-xl backdrop-saturate-150 lg:hidden"
+      className="shrink-0 border-t border-line bg-surface pb-safe lg:hidden"
     >
       <ul className="mx-auto grid h-[var(--bottom-nav-h)] max-w-xl grid-cols-5 px-[max(0.5rem,var(--safe-left))]">
         {MOBILE_NAV.map((item) => {

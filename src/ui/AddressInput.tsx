@@ -67,6 +67,7 @@ export function AddressInput({
   const searchRef = useRef(search);
   searchRef.current = search;
   const containerRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
 
   // Valeur externe → texte affiché
   useEffect(() => {
@@ -157,6 +158,12 @@ export function AddressInput({
   };
 
   const expanded = open && (items.length > 0 || failed || (!loading && dirty && query.trim().length >= minChars));
+
+  // Amène la liste dans la zone visible (petits écrans, clavier ouvert).
+  useEffect(() => {
+    if (expanded) listRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [expanded, items.length]);
+
   const activeId = expanded && active >= 0 ? `${fieldId}-opt-${active}` : undefined;
 
   return (
@@ -221,10 +228,11 @@ export function AddressInput({
 
         {expanded && (
           <ul
+            ref={listRef}
             id={listId}
             role="listbox"
             aria-label="Suggestions d'adresses"
-            className="absolute inset-x-0 top-full z-30 mt-1.5 max-h-72 overflow-auto rounded-[14px] border border-line bg-surface p-1.5 shadow-pop animate-scale-in"
+            className="absolute inset-x-0 top-full z-30 mt-1.5 max-h-72 scroll-mb-3 overflow-auto rounded-[14px] border border-line bg-surface p-1.5 shadow-pop animate-scale-in"
           >
             {items.map((a, i) => {
               const quick = showQuick ? quickPicks?.[i] : undefined;
